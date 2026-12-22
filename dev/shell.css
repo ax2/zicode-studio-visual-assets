@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  --accent: light-dark(#3454ce,#a6b7ff); --accent-text: var(--accent);
+  --text: light-dark(#1b2537,#eef1fa); --text-muted: light-dark(#535e71,#acb8cc);
+  --bg-solid: light-dark(#fff,#1c2231); --bg-glass: light-dark(#f3f6fb,#141926);
+  --border: light-dark(#d4dde9,#3f485e); --border-bright: var(--accent);
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px; --space-8:32px;
+  --control-height-md:36px; --font-size-2xl:24px; --font-size-sm:13px;
+  --radius:6px; --radius-md:9px; --radius-lg:13px;
+  font:14px/1.5 system-ui,sans-serif;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg-glass);color:var(--text);height:100dvh;display:grid;grid-template-rows:auto 1fr}
+#shell {background:var(--bg-solid);display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:14px 22px;border-bottom:1px solid var(--border)}
+#shell strong {font-size:16px}
+#mode,.ui-muted {color:var(--text-muted)}
+#language {margin-inline-start:auto;color:var(--accent)}
+#app {min-width:0;min-height:0}
+.visual-assets-shell {max-width:1440px;margin:auto}
+.ui-card,fieldset {background:var(--bg-solid);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;min-width:0}
+.ui-toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+button,input,select,textarea {background:var(--bg-solid);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);font:inherit;min-height:32px;padding:5px 10px;max-width:100%}
+input[type=checkbox],input[type=radio]{min-height:auto}
+button:enabled,summary {cursor:pointer}
+button:enabled:hover,button[aria-current=page] {border-color:var(--accent);color:var(--accent)}
+.ui-button--primary,.ui-button--primary:enabled:hover {background:#3853c5;border-color:#3853c5;color:white}
+button:disabled {opacity:.55}
+h2,h3,h4,p {margin:0 0 8px}
+[hidden]{display:none!important}
+[role=alert]{color:light-dark(#ae2424,#ffb5ab)}
