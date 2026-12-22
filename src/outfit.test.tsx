@@ -118,11 +118,12 @@ it.each(["missing task", "invalid preview"] as const)(
     expect(screen.getByRole<HTMLButtonElement>("button", { name: approveName }).disabled).toBe(false);
     refreshing = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh generation status" }));
-    await screen.findByText(
-      outcome === "missing task"
-        ? "No saved image task was found. Check settings and review a new plan."
-        : "Preview unavailable",
-    );
+    if (outcome === "missing task") {
+      await screen.findByText("No saved image task was found. Check settings and review a new plan.");
+    } else {
+      // The reference thumbnail can independently report the same text as a status.
+      expect((await screen.findByRole("alert")).textContent).toBe("Preview unavailable");
+    }
     expect(screen.queryByRole("button", { name: approveName })).toBeNull();
     expect(screen.queryByAltText("Generated outfit")).toBeNull();
 
