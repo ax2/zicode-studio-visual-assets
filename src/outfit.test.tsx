@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { CreationReview } from "./CreationReview";
 import { AssetLibrary } from "./AssetLibrary";
 import { OutfitTask } from "./OutfitTask";
 import { OutfitWorkspace } from "./OutfitWorkspace";
@@ -410,4 +411,15 @@ it("does not carry selected inputs or pending plans into another workspace", asy
   expect(screen.queryByRole("region", { name: "Confirm outfit generation" })).toBeNull();
   expect((screen.getByLabelText("Describe the new outfit") as HTMLTextAreaElement).value).toBe("");
   expect(actions.some((action) => action.kind === "submit")).toBe(false);
+});
+
+it("shows local references without upload or generation controls in offline plans", () => {
+  const cancel = vi.fn();
+  render(<CreationReview plan={plan} isStyle={false} busy={false} onCancel={cancel} />);
+  expect(screen.getByRole("region", { name: "Offline plan preview" })).toBeTruthy();
+  expect(screen.getByText(/Offline preview only/)).toBeTruthy();
+  expect(screen.getByText("Local references · person.png")).toBeTruthy();
+  expect(screen.queryByText(/Images to upload/)).toBeNull();
+  fireEvent.click(screen.getByRole("button"));
+  expect(cancel).toHaveBeenCalledOnce();
 });
