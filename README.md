@@ -30,3 +30,5 @@ verify 执行类型检查、前端测试、构建和源码打包，需要 Git �
 在 package.json 递增版本并将变更提交到 main，推送对应的 vX.Y.Z 标签。Windows CI 通过后发布 `studio-visual-assets.json`。快照包含 src 下的应用代码和测试、明确列出的 Rust 业务模块、两份样式和中文翻译。SDK、调试宿主、本地数据库和构建产物不进入快照。添加模块时同步检查 scripts/pack.mjs 和桌面端的路径规则。
 
 [Studio 主仓库](https://github.com/ax2/zicode-studio-desktop) 每六小时检查稳定版，也可手动触发 studio-visual-assets.yml。工作流校验快照、运行回归并提出升级 PR，合并后生效。
+
+桌面仓库按锁文件在构建时恢复应用。定时任务会合并同批发布的升级，所有检查通过后自动合并 PR。标签发布要求工作树干净，包小于 8 MiB 且最多 500 个文件。详见[交付流程](https://github.com/ax2/zicode-studio-desktop/blob/main/docs/studio-apps.md)。
