@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { t } from "@zicode/studio-sdk";
+import { ManuscriptSource } from "./NovelChapterPicker";
 import { type ModelPlan, ModelPlanFields } from "./NovelModelPlan";
 import { type CharacterRequest, type RecordPage, useCharacterRecords } from "./useCharacterRecords";
 
@@ -10,6 +11,11 @@ type Job = {
   result: { text: string } | null;
   archivedDraftId: string | null;
 };
+
+function reviewKey(job: Job) {
+  const { workspaceId, notebookId, chapterId, revision, line, quote } = job.plan.evidence;
+  return JSON.stringify([job.id, job.plan.digest, workspaceId, notebookId, chapterId, revision, line, quote, job.result?.text]);
+}
 
 function ReviewJob({
   job,
@@ -23,11 +29,10 @@ function ReviewJob({
   request: CharacterRequest;
   onSaved: () => void;
   disabled: boolean;
-  review?: { source: string; text: string };
+  review?: string;
   onReview: (text: string) => void;
 }) {
-  const source = job.result?.text ?? "";
-  const text = review?.source === source ? review.text : source;
+  const text = review ?? job.result?.text ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [active, setActive] = useState(false);
@@ -109,6 +114,7 @@ function ReviewJob({
               ? t("Suggestion unavailable")
               : t("Outcome unknown")}
       </summary>
+      <ManuscriptSource evidence={job.plan.evidence} />
       <ModelPlanFields plan={job.plan} />
       {job.state === "unknown" && (
         <>
@@ -228,7 +234,7 @@ function History({
     [characterId, request],
   );
   const records = useCharacterRecords(read);
-  const [reviews, setReviews] = useState<{ owner: CharacterRequest; values: Map<string, { source: string; text: string }> }>(() => ({ owner: request, values: new Map() }));
+  const [reviews, setReviews] = useState<{ owner: CharacterRequest; values: Map<string, string> }>(() => ({ owner: request, values: new Map() }));
   return (
     <>
       <button
@@ -241,24 +247,27 @@ function History({
       </button>
       {records.error && <p role="alert">{t("Could not read saved model tasks.")}</p>}
       {records.page?.entries.length === 0 && <p>{t("No saved model tasks.")}</p>}
-      {records.page?.entries.map((job) => (
-        <ReviewJob
-          key={job.id + job.state}
-          job={job}
-          review={reviews.owner === request ? reviews.values.get(job.id) : undefined}
-          onReview={(text) => setReviews((current) => {
-            const values = new Map(current.owner === request ? current.values : undefined);
-            values.set(job.id, { source: job.result?.text ?? "", text });
-            return { owner: request, values };
-          })}
-          request={request}
-          disabled={disabled || records.loading}
-          onSaved={() => {
-            records.reload();
-            onSaved();
-          }}
-        />
-      ))}
+      {records.page?.entries.map((job) => {
+        const key = reviewKey(job);
+        return (
+          <ReviewJob
+            key={key + job.state}
+            job={job}
+            review={reviews.owner === request ? reviews.values.get(key) : undefined}
+            onReview={(text) => setReviews((current) => {
+              const values = new Map(current.owner === request ? current.values : undefined);
+              values.set(key, text);
+              return { owner: request, values };
+            })}
+            request={request}
+            disabled={disabled || records.loading}
+            onSaved={() => {
+              records.reload();
+              onSaved();
+            }}
+          />
+        );
+      })}
       {records.page?.next != null && (
         <button
           type="button"
