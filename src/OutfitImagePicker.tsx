@@ -6,10 +6,7 @@ import type { Invoke } from "./VisualAssetsApp";
 export { OutfitImagePreview } from "./OutfitImagePreview";
 
 type Image = { id: number; name: string };
-export type LibraryRequest = (
-  request: Record<string, unknown>,
-  options?: { retryBusy?: boolean },
-) => Promise<unknown>;
+export type LibraryRequest = (request: Record<string, unknown>) => Promise<unknown>;
 
 export function OutfitImagePicker({
   title,
@@ -152,13 +149,24 @@ export function OutfitImagePicker({
     </fieldset>
   );
 }
+// A busy reply can arrive after a write. Never replay a confirmation or a file dialog.
+// Task status reads already have their own bounded retry loop in OutfitTask.
+function canRetryRead(request: Record<string, unknown>) {
+  if (request.kind !== "creation")
+    return request.kind === "list" || request.kind === "preview" || request.kind === "readPreview";
+  const action = request.action as { kind?: string } | undefined;
+  return action?.kind === "settings" || action?.kind === "modelProfiles" ||
+    action?.kind === "history" || action?.kind === "preview";
+}
+
 export function libraryRequest(invoke: Invoke, workspaceId: string): LibraryRequest {
-  return async (request, { retryBusy = true } = {}) => {
+  return async request => {
     const call = () => invoke("visual_assets_control", { workspaceId, request });
     try {
       return await call();
     } catch (error) {
-      if (!retryBusy || String(error) !== "visual_assets_busy") throw error;
+      const code = error instanceof Error ? error.message : String(error);
+      if (code !== "visual_assets_busy" || !canRetryRead(request)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100));
       return call();
     }

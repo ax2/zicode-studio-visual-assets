@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { CreationReview } from "./CreationReview";
 import { AssetLibrary } from "./AssetLibrary";
+import { libraryRequest } from "./OutfitImagePicker";
 import { OutfitTask } from "./OutfitTask";
 import { OutfitWorkspace } from "./OutfitWorkspace";
 import type { OutfitPlan } from "./outfit-types";
@@ -222,6 +223,59 @@ it("queries the original request after a lost receipt and never retries a submis
   const sent = actions.find((action) => action.kind === "submit");
   expect(actions.find((action) => action.kind === "status")?.id).toBe(sent?.id);
   expect(actions.filter((action) => action.kind === "submit")).toHaveLength(1);
+});
+
+it("reads the original task after a busy submission without repeating confirmation", async () => {
+  const { invoke: base, actions } = host();
+  const submissions: unknown[] = [];
+  const invoke: Invoke = async (command, args) => {
+    const { action } = args.request as { action?: { kind: string; id: string } };
+    if (action?.kind === "submit") {
+      submissions.push(action.id);
+      throw "visual_assets_busy";
+    }
+    return base(command, args);
+  };
+  render(<OutfitWorkspace invoke={invoke} workspaceId="workspace" />);
+  await review();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm upload and generate outfit" }));
+  await screen.findByText(/The generation outcome is unknown/);
+  expect(submissions).toHaveLength(1);
+  expect(actions.filter(action => action.kind === "status")).toEqual([{ kind: "status", id: submissions[0] }]);
+});
+
+it("does not reopen an import dialog when the library is busy", async () => {
+  const { invoke: base } = host();
+  let imports = 0;
+  const invoke: Invoke = async (command, args) => {
+    if ((args.request as { kind: string }).kind === "import") {
+      imports++;
+      throw "visual_assets_busy";
+    }
+    return base(command, args);
+  };
+  render(<OutfitWorkspace invoke={invoke} workspaceId="workspace" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose new image · Person image" }));
+  await screen.findByRole("alert");
+  expect(imports).toBe(1);
+});
+
+it("leaves cancellation, settings changes and unknown actions to the caller on contention", async () => {
+  const invoke = vi.fn<Invoke>().mockRejectedValue("visual_assets_busy");
+  const request = libraryRequest(invoke, "workspace");
+  const kinds = ["cancel", "saveSettings", "saveModelProfile", "selectModelProfile", "removeModelProfile", "futureAction"];
+  for (const kind of kinds) {
+    await expect(request({ kind: "creation", action: { kind } })).rejects.toBe("visual_assets_busy");
+  }
+  expect(invoke).toHaveBeenCalledTimes(kinds.length);
+});
+
+it("retries a read once with the same library cursor and filter", async () => {
+  const page = { assets: [], next: null };
+  const invoke = vi.fn<Invoke>().mockRejectedValueOnce(Error("visual_assets_busy")).mockResolvedValue({ page });
+  const list = { kind: "list", query: "绘光", after: 51 };
+  await expect(libraryRequest(invoke, "workspace")(list)).resolves.toEqual({ page });
+  expect(invoke.mock.calls.map(([, args]) => args.request)).toEqual([list, list]);
 });
 
 it.each([
