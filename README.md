@@ -4,16 +4,22 @@ Studio SDK 1.0 应用，独立开发素材库和创作界面。桌面端从 [Git
 
 ## 本地调试
 
-使用 Node 22 和 Bun 1.4.3，在仓库根目录运行以下命令并打开 Vite 打印的本机地址。
+视觉中心可以在本仓库独立开发和验证，无需启动桌面端或其他子应用。使用 Node 22 和 Bun 1.4.3，在仓库根目录运行以下命令并打开 Vite 打印的本机地址。建议内存模式用 5194，原生模式用 5184。端口已占用时请另选空闲端口，保留现有服务。
 
 ```sh
 bun install --frozen-lockfile
-bun run dev
+bun run dev --port 5194 --strictPort
 ```
 
 内存模式可热更新，刷新页面后重置。用示例或本地 PNG、JPEG、WebP 测试导入、标签、检索、合集及创作方案。调试模式只处理缩略预览，重复判断基于预览内容。相同预览不代表原文件相同。请使用测试素材。
 
-`bun run dev:native` 使用 Rust stable 和 SQLite，需要本机 C++ 构建工具。可将 `STUDIO_VISUAL_ASSETS_DEV_DIR` 指向专用测试目录，数据保存在其 visual-assets-sandbox 子目录内。重启可复查数据。若系统限制临时目录写入，设置 `STUDIO_VISUAL_TEST_DIR` 到可写的测试目录。
+原生模式使用 Rust stable 和 SQLite，需要本机 C++ 构建工具。将 `STUDIO_VISUAL_ASSETS_DEV_DIR` 指向专用测试目录，数据保存在其 visual-assets-sandbox 子目录内。重启可复查数据。若系统限制临时目录写入，设置 `STUDIO_VISUAL_TEST_DIR` 到可写的测试目录。
+
+```powershell
+$env:STUDIO_VISUAL_ASSETS_DEV_DIR = Join-Path $PWD '.cache/gallery-demo'
+cargo build --locked --manifest-path native/Cargo.toml
+bun run dev --mode native --port 5184 --strictPort
+```
 
 开发服务仅绑定回环地址。调试不需要 Studio、云账号或 API 密钥。创作方案仅供离线预览，不会上传素材或调用收费模型。真实文件夹接入、备份、模型服务、生成和导出需要在桌面端验收。
 
@@ -27,8 +33,15 @@ bun run smoke:native
 
 verify 执行类型检查、前端测试、构建和源码打包，需要 Git 提交。原生冒烟测试启动隔离服务并检查持久化、检索、标签和访问边界。
 
+### 离线复查图库检索
+
+- 运行 `bun run test src/visualAssets.test.tsx src/duplicateFilter.test.tsx src/semanticSearch.test.tsx`。用合成数据检查修改文件名后点击标签、切换集合与重复筛选、清空搜索，以及语义检索取消、排序失败和本地重试。语义扩词使用固定响应。
+- 运行 `bun run smoke:native`。两条合成记录共用一张微型 PNG。先按文件名「云海」核对目标，再用「设备巡检记录」模拟单独提取的文字。添加人工标签前、添加后、移除后，标签筛选和本地排序应分别命中 0、1、0 条，文件名搜索应始终为 0。每条输出列出阶段、检索方式、关键词、结果 ID 和本机请求往返毫秒数（含本地开发服务和响应解析）。单次读数不用于推算界面渲染或模型耗时。
+
+图库按文件名片段和完整人工标签筛选。本地语义排序还会匹配已保存的预览标签和已采纳的模型标签。OCR 提取结果不会自动进入图库全文索引。上述测试不运行 OCR，也不验证真实图库的标注质量。
+
+### 与桌面端集成
+
 在 package.json 递增版本并将变更提交到 main，推送对应的 vX.Y.Z 标签。Windows CI 通过后发布 `studio-visual-assets.json`。快照包含 src 下的应用代码和测试、明确列出的 Rust 业务模块、两份样式和中文翻译。SDK、调试宿主、本地数据库和构建产物不进入快照。添加模块时同步检查 scripts/pack.mjs 和桌面端的路径规则。
 
-[Studio 主仓库](https://github.com/ax2/zicode-studio-desktop) 每六小时检查稳定版，也可手动触发 studio-visual-assets.yml。工作流校验快照、运行回归并提出升级 PR，合并后生效。
-
-桌面仓库按锁文件在构建时恢复应用。定时任务会合并同批发布的升级，所有检查通过后自动合并 PR。标签发布要求工作树干净，包小于 8 MiB 且最多 500 个文件。详见[交付流程](https://github.com/ax2/zicode-studio-desktop/blob/main/docs/studio-apps.md)。
+标签发布要求工作树干净，包小于 8 MiB 且最多 500 个文件。[Studio 主仓库](https://github.com/ax2/zicode-studio-desktop) 按子应用分别提出升级 PR，校验快照并运行回归。桌面构建只恢复已合入锁文件的版本。本仓开发分支和本地调试数据不参与桌面发版。详见[交付流程](https://github.com/ax2/zicode-studio-desktop/blob/main/docs/studio-apps.md)。

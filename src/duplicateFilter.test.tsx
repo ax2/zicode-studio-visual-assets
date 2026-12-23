@@ -32,10 +32,13 @@ it("resets the cursor for exact duplicates, combines filters and protects restor
     target: { value: "月" },
   });
   fireEvent.change(screen.getByRole("searchbox", { name: "Filter by tag" }), {
-    target: { value: "主角" },
+    target: { value: "配角" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   await waitFor(() => expect(screen.queryByText("Loading...")).toBeNull());
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter by tag" }), {
+    target: { value: "主角" },
+  });
   fireEvent.change(screen.getByRole("combobox", { name: "Filter by collection" }), {
     target: { value: "group" },
   });
@@ -48,6 +51,9 @@ it("resets the cursor for exact duplicates, combines filters and protects restor
     }),
   );
   await waitFor(() => expect(screen.queryByText("Loading...")).toBeNull());
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search image filenames" }), {
+    target: { value: " 月光 " },
+  });
   fireEvent.click(screen.getByRole("checkbox", { name: "Exact duplicates" }));
   await screen.findByText("No assets match these filters.");
   expect(invoke).toHaveBeenCalledWith("visual_assets_control", {
@@ -55,7 +61,7 @@ it("resets the cursor for exact duplicates, combines filters and protects restor
     request: {
       kind: "list",
       after: 0,
-      query: "月",
+      query: "月光",
       tag: "主角",
       collectionId: "group",
       duplicatesOnly: true,
@@ -75,7 +81,7 @@ it("resets the cursor for exact duplicates, combines filters and protects restor
   expect(lists.at(-1)?.[1].request).toEqual({
     kind: "list",
     after: 0,
-    query: "月",
+    query: "月光",
     tag: "主角",
     collectionId: "group",
   });

@@ -105,6 +105,12 @@ export function AssetLibrary({
   }, []);
   const refreshLibrary = useCallback(() => setRefresh((value) => value + 1), []);
 
+  function applyFilters(nextTag = tagInput) {
+    setQuery(searchInput.trim());
+    setTag(nextTag.trim());
+    reloadLibrary();
+  }
+
   useLayoutEffect(() => {
     const target = editFocus.current;
     if (!target || busy || backupBusy) return;
@@ -331,9 +337,7 @@ export function AssetLibrary({
         aria-label={t("Search image filenames")}
         onSubmit={(event) => {
           event.preventDefault();
-          setQuery(searchInput.trim());
-          setTag(tagInput.trim());
-          reloadLibrary();
+          applyFilters();
         }}
       >
         <input
@@ -364,7 +368,7 @@ export function AssetLibrary({
             disabled={busy || backupBusy}
             onChange={(event) => {
               setDuplicatesOnly(event.target.checked);
-              reloadLibrary();
+              applyFilters();
             }}
           />
           {isolated ? t("Matching thumbnails") : t("Exact duplicates")}
@@ -405,7 +409,7 @@ export function AssetLibrary({
         disabled={busy || backupBusy || !listing}
         onSelect={(id) => {
           setCollectionId(id);
-          reloadLibrary();
+          applyFilters();
         }}
         onEdit={changeCollection}
       />
@@ -552,8 +556,7 @@ export function AssetLibrary({
               }}
               onFilter={(selected) => {
                 setTagInput(selected);
-                setTag(selected);
-                reloadLibrary();
+                applyFilters(selected);
               }}
             />
             <AssetCollectionPicker

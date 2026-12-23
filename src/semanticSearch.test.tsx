@@ -49,6 +49,43 @@ it("retries local ranking without resending an already approved model search", a
   }));
 });
 
+it("retires old matches and preview once a new expansion reaches local ranking", async () => {
+  let expansions = 0;
+  let failRanking!: () => void;
+  const invoke = vi.fn(async (_command: string, { request }) => {
+    if (request.action?.kind === "catalog") return { models: [{ provider: "fixture", model: "m", name: "Test", endpoint: "offline" }] };
+    if (request.action?.kind === "expand") return { concepts: [++expansions === 1 ? "山影" : "海湾"] };
+    if (request.kind === "preview") return { handle: "preview" };
+    if (request.kind === "readPreview") return { mimeType: "image/png", base64: "aW1hZ2U=" };
+    if (request.kind !== "searchConcepts") throw Error("Unexpected request");
+    if (expansions === 1) return { matches: [{ id: 1, name: "山影.png", matched: ["山影"] }] };
+    if (!failRanking) return new Promise((_, reject) => {
+      failRanking = () => reject(Error("visual_assets_busy"));
+    });
+    return { matches: [] };
+  });
+  render(<SemanticSearch invoke={invoke} workspaceId="w" sceneId="s" libraryId="l" />);
+  fireEvent.click(screen.getByText("Semantic search"));
+  fireEvent.click(screen.getByText("Load search models"));
+  fireEvent.change(await screen.findByLabelText("Search model"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Search phrase"), { target: { value: "风景" } });
+  const review = screen.getByText("Review model search");
+  fireEvent.click(review);
+  fireEvent.click(await screen.findByRole("button", { name: "山影.png" }));
+  await screen.findByAltText("山影.png");
+
+  fireEvent.click(review);
+  await waitFor(() => expect(failRanking).toBeTypeOf("function"));
+  expect(screen.queryByText("山影.png")).toBeNull();
+  expect(screen.queryByAltText("山影.png")).toBeNull();
+  await act(async () => failRanking());
+  expect(screen.queryByText("山影")).toBeNull();
+  fireEvent.click(screen.getByText("Retry local search"));
+  await screen.findByText("No matching assets");
+  expect(screen.getByText("海湾")).toBeTruthy();
+  expect(expansions).toBe(2);
+});
+
 it("keeps the current matches and preview when a repeated review is canceled", async () => {
   let reviews = 0;
   let cancelReview: (() => void) | undefined;

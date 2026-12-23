@@ -54,6 +54,36 @@ try {
     const ticket = (await call({kind:"preview",libraryId,assetId,revision:1})).data;
     assert.equal((await call({kind:"readPreview",handle:ticket.handle})).data.base64,base64);
     assert.equal((await call({kind:"searchConcepts",query:"天空",concepts:[],libraryId})).data.matches[0].id,assetId);
+
+    // A stand-in for separately extracted text. Neither preview runs through OCR.
+    const phrase = "设备巡检记录";
+    async function checkSearch(stage, mode, request, expectedIds) {
+      const start = performance.now();
+      const { data, error } = await call(request);
+      const roundTripMs = performance.now() - start;
+      assert.equal(error, undefined);
+      const rows = request.kind === "list" ? data.page.assets : data.matches;
+      const ids = rows.map(row => row.id);
+      assert.deepEqual(ids, expectedIds, `${stage} / ${mode}`);
+      console.log(JSON.stringify({ stage, mode, term: request.query ?? request.tag, ids,
+        roundTripMs: Number(roundTripMs.toFixed(2)) }));
+    }
+    async function checkPhrase(stage, expectedIds) {
+      await checkSearch(stage, "filename", { ...list, query: phrase }, []);
+      await checkSearch(stage, "tag", { ...list, tag: phrase }, expectedIds);
+      await checkSearch(stage, "local ranking", {
+        kind: "searchConcepts", libraryId, query: phrase, concepts: [],
+      }, expectedIds);
+    }
+    const edit = { kind: "setTags", libraryId, assetId };
+    const original = value.page.assets[0].tags;
+    const tagged = [...original, phrase];
+    await checkSearch("control", "filename", { ...list, query: "云海" }, [assetId]);
+    await checkPhrase("before tag", []);
+    assert.ok((await call({ ...edit, previous: original, tags: tagged })).data);
+    await checkPhrase("tag added", [assetId]);
+    assert.ok((await call({ ...edit, previous: tagged, tags: original })).data);
+    await checkPhrase("tag removed", []);
   });
   console.log("Verified preview persistence, duplicate search, tags, collections, scope and stale-write checks");
 } finally {
