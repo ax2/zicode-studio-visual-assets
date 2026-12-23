@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NovelChapterDiscovery } from "./NovelChapterDiscovery";
+import { NovelChapterPicker } from "./NovelChapterPicker";
 import { NovelDraftPanel } from "./NovelDraftPanel";
 import type { CharacterRequest } from "./useCharacterRecords";
 
@@ -9,6 +10,39 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("protects manual edits from replacement until the author explicitly resets the excerpt", async () => {
+  const chapter = { id: "bridge", title: "桥头", revision: "v1" };
+  const excerpts = ["绘光守桥。", "绘光点灯。"].map((quote, index) => ({
+    workspaceId: "w", notebookId: "book", chapterId: chapter.id, chapterTitle: chapter.title,
+    revision: chapter.revision, line: index + 1, quote,
+  }));
+  const request = vi.fn<CharacterRequest>(async () => ({ baseVersion: 1, excerpts }));
+  render(<NovelChapterPicker characterId="role" characterName="绘光" request={request}
+    initial={{ notebookId: "book", chapter, facet: "identity" }} disabled={false} onSaved={vi.fn()} />);
+  const find = screen.getByRole<HTMLButtonElement>("button", { name: "Find chapter excerpts" });
+  fireEvent.click(find);
+  const [first, second] = await screen.findAllByRole("button", { name: "Use this excerpt" });
+  fireEvent.click(first);
+  const editor = screen.getByLabelText<HTMLTextAreaElement>("Proposed character text");
+  fireEvent.change(editor, { target: { value: "作者改为守夜人" } });
+  fireEvent.click(second);
+  expect(editor.value).toBe("作者改为守夜人");
+  expect(find.disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>("Phrase in chapter").disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLSelectElement>("Character facet").disabled).toBe(true);
+  fireEvent.submit(find.form!);
+  expect(request).toHaveBeenCalledOnce();
+  const reset = screen.getByRole("button", { name: "Restore excerpt text" });
+  vi.stubGlobal("confirm", vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true));
+  await act(async () => { fireEvent.click(reset); });
+  expect(editor.value).toBe("作者改为守夜人");
+  await act(async () => { fireEvent.click(reset); });
+  expect(editor.value).toBe(excerpts[0].quote);
+  fireEvent.click(second);
+  expect(editor.value).toBe(excerpts[1].quote);
+  expect(request).toHaveBeenCalledOnce();
 });
 
 it("keeps the unsaved discovered chapter draft when the manuscript panel is collapsed", async () => {

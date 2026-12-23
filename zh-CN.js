@@ -419,6 +419,9 @@ export default {
     "已检查到笔记本末尾。后续有改动时请重新检查。",
   "Close this chapter editor and discard any unsaved draft?":
     "关闭此章节编辑区并放弃尚未保存的草案？",
+  "Save the draft or restore the excerpt before changing its source.": "如需更换出处，请先保存草案或恢复摘录原文。",
+  "Discard your changes and restore the excerpt?": "放弃本次修改并恢复摘录原文？",
+  "Restore excerpt text": "恢复摘录原文",
   "Could not check chapter revisions.": "无法检查章节修订。",
   "Review needed": "需要复核",
   "Prompt bytes": "提示词字节数",

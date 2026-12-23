@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NovelDraftPanel } from "./NovelDraftPanel";
 import { NovelDraftReview } from "./NovelDraftReview";
@@ -6,7 +6,10 @@ import type { CharacterRequest } from "./useCharacterRecords";
 import { type Invoke, AssetLibrary as VisualAssetsApp } from "./AssetLibrary";
 
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (value: string) => value }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("keeps a chapter conflict through another approval and an incomplete incremental check", async () => {
   const drafts = ["桥头", "市集"].map((title, i) => ({
@@ -414,7 +417,11 @@ it("invalidates an open chapter editor after a later chapter check without losin
   if (!form) throw new Error("Missing author form");
   fireEvent.submit(form);
   expect(request.mock.calls.filter(([action]) => action.kind === "save")).toHaveLength(savedBefore);
-  fireEvent.click(card.getByRole("button", { name: "Close current chapter editor" }));
+  const close = card.getByRole("button", { name: "Close current chapter editor" });
+  vi.stubGlobal("confirm", vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true));
+  await act(async () => { fireEvent.click(close); });
+  expect(card.getByDisplayValue("Unsaved author work")).toBe(editor);
+  await act(async () => { fireEvent.click(close); });
   fireEvent.click(card.getByRole("button", { name: "Prepare draft from current chapter" }));
   fireEvent.click(card.getByRole("button", { name: "Find chapter excerpts" }));
   await waitFor(() => expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "preview", revision: "v3" })));

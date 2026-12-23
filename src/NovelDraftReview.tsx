@@ -70,31 +70,22 @@ export function NovelDraftReview({
         </button>
       )}
       {chapter && (
-        <>
-          <button
-            type="button"
-            className="ui-button"
-            disabled={disabled}
-            onClick={() => {
-              setChapter(undefined);
-              setKnownOutdated(false);
-            }}
-          >
-            {t("Close current chapter editor")}
-          </button>
-          <NovelChapterPicker
-            initial={{ notebookId, chapter, facet }}
-            sourceOutdated={chapterOutdated}
-            characterId={characterId}
-            characterName={characterName}
-            request={request}
-            disabled={disabled}
-            onSaved={() => {
-              setChapter(undefined);
-              onSaved();
-            }}
-          />
-        </>
+        <NovelChapterPicker
+          onClose={() => {
+            setChapter(undefined);
+            setKnownOutdated(false);
+          }}
+          initial={{ notebookId, chapter, facet }}
+          sourceOutdated={chapterOutdated}
+          characterId={characterId}
+          characterName={characterName}
+          request={request}
+          disabled={disabled}
+          onSaved={() => {
+            setChapter(undefined);
+            onSaved();
+          }}
+        />
       )}
     </>
   );

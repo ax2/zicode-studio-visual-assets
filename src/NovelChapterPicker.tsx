@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useScopedConfirmation } from "./use-scoped-confirmation";
 import { t } from "@zicode/studio-sdk";
 import { type CharacterFacet, characterFacets } from "./characterFacets";
 import { NovelModelPlan } from "./NovelModelPlan";
@@ -23,8 +24,9 @@ export function NovelChapterPicker({
   request,
   disabled,
   onSaved,
+  onClose,
   initial,
-  onBusyChange,
+  confirmClose = false,
   sourceOutdated = false,
 }: {
   characterId: string;
@@ -32,8 +34,9 @@ export function NovelChapterPicker({
   request: CharacterRequest;
   disabled: boolean;
   onSaved: () => void;
+  onClose?: () => void;
   initial?: { notebookId: string; chapter: Chapter; facet: CharacterFacet };
-  onBusyChange?: (busy: boolean) => void;
+  confirmClose?: boolean;
   sourceOutdated?: boolean;
 }) {
   const [notebooks, setNotebooks] = useState<Note[] | null>(null);
@@ -53,7 +56,12 @@ export function NovelChapterPicker({
   const [draftId, setDraftId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const blocked = disabled || busy;
+  const dirty = evidence !== undefined && text !== evidence.quote;
+  const scope = useMemo(() => ({ request, characterId, draftId, disabled, sourceOutdated }),
+    [request, characterId, draftId, disabled, sourceOutdated]);
+  const dialog = useScopedConfirmation(scope);
+  const blocked = disabled || busy || dialog.pending;
+  const sourceLocked = blocked || dirty || sourceOutdated;
   const chapter = chapters?.find((entry) => entry.id === chapterId);
 
   function clearPreview() {
@@ -65,7 +73,6 @@ export function NovelChapterPicker({
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
-    onBusyChange?.(true);
     setError("");
     try {
       await action();
@@ -82,19 +89,26 @@ export function NovelChapterPicker({
       );
     } finally {
       setBusy(false);
-      onBusyChange?.(false);
     }
   }
 
   return (
     <div className="ui-card">
+      {onClose && (
+        <button type="button" className="ui-button" disabled={blocked} onClick={() => {
+          if (dirty || confirmClose) void dialog.confirm(t("Close this chapter editor and discard any unsaved draft?"), onClose);
+          else onClose();
+        }}>
+          {t("Close current chapter editor")}
+        </button>
+      )}
       {initial ? (
         <p>{initial.chapter.title}</p>
       ) : (
         <button
           type="button"
           className="ui-button"
-          disabled={blocked}
+          disabled={sourceLocked}
           onClick={() =>
             void run(async () => {
               const result = (await request({ kind: "notebooks" })) as { notebooks: Note[] };
@@ -120,6 +134,7 @@ export function NovelChapterPicker({
           className="ui-toolbar"
           onSubmit={(event) => {
             event.preventDefault();
+            if (sourceLocked) return;
             void run(async () => {
               clearPreview();
               const result = (await request({ kind: "chapters", notebookId: notebook, title })) as {
@@ -137,7 +152,7 @@ export function NovelChapterPicker({
             <select
               className="ui-select"
               value={notebook}
-              disabled={blocked}
+              disabled={sourceLocked}
               onChange={(event) => {
                 setNotebook(event.target.value);
                 setChapters(null);
@@ -159,11 +174,11 @@ export function NovelChapterPicker({
               className="ui-input"
               value={title}
               maxLength={120}
-              disabled={blocked}
+              disabled={sourceLocked}
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>
-          <button type="submit" className="ui-button" disabled={blocked}>
+          <button type="submit" className="ui-button" disabled={sourceLocked}>
             {t("Load chapters")}
           </button>
         </form>
@@ -175,7 +190,7 @@ export function NovelChapterPicker({
           className="ui-toolbar"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!chapter || sourceOutdated) return;
+            if (!chapter || sourceLocked || !phrase.trim()) return;
             void run(async () => {
               clearPreview();
               const result = (await request({
@@ -197,7 +212,7 @@ export function NovelChapterPicker({
               <select
                 className="ui-select"
                 value={chapterId}
-                disabled={blocked}
+                disabled={sourceLocked}
                 onChange={(event) => {
                   setChapterId(event.target.value);
                   clearPreview();
@@ -216,7 +231,7 @@ export function NovelChapterPicker({
             <select
               className="ui-select"
               value={facet}
-              disabled={blocked}
+              disabled={sourceLocked}
               onChange={(event) => {
                 setFacet(event.target.value as CharacterFacet);
                 clearPreview();
@@ -235,14 +250,14 @@ export function NovelChapterPicker({
               className="ui-input"
               value={phrase}
               maxLength={80}
-              disabled={blocked}
+              disabled={sourceLocked}
               onChange={(event) => {
                 setPhrase(event.target.value);
                 clearPreview();
               }}
             />
           </label>
-          <button type="submit" className="ui-button" disabled={blocked || sourceOutdated || !phrase.trim()}>
+          <button type="submit" className="ui-button" disabled={sourceLocked || !phrase.trim()}>
             {t("Find chapter excerpts")}
           </button>
         </form>
@@ -256,7 +271,7 @@ export function NovelChapterPicker({
           <button
             type="button"
             className="ui-button"
-            disabled={blocked}
+            disabled={sourceLocked}
             onClick={() => {
               setEvidence(excerpt);
               setText(excerpt.quote);
@@ -271,7 +286,7 @@ export function NovelChapterPicker({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (sourceOutdated) return;
+            if (blocked || sourceOutdated || !text.trim()) return;
             void run(async () => {
               await request({
                 kind: "save",
@@ -306,6 +321,15 @@ export function NovelChapterPicker({
           <button type="submit" className="ui-button" disabled={blocked || sourceOutdated || !text.trim()}>
             {t("Save character draft")}
           </button>
+          {dirty && !sourceOutdated && (
+            <>
+              <p>{t("Save the draft or restore the excerpt before changing its source.")}</p>
+              <button type="button" className="ui-button" disabled={blocked}
+                onClick={() => void dialog.confirm(t("Discard your changes and restore the excerpt?"), () => setText(evidence.quote))}>
+                {t("Restore excerpt text")}
+              </button>
+            </>
+          )}
         </form>
       )}
       {preview && evidence && (
