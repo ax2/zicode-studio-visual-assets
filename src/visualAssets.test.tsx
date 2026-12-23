@@ -61,6 +61,41 @@ it("saves comma-separated tags and filters by a saved tag together with the file
   );
 });
 
+it("applies the visible filename and tag when switching gallery filters", async () => {
+  const assets = [
+    { id: 1, name: "山影.png", digest: "a", tags: ["插画"] },
+    { id: 2, name: "海湾.png", digest: "b", tags: ["插画"] },
+  ];
+  const invoke = vi.fn<Invoke>(async (_command, { request }) => {
+    const item = request as { kind: string; query?: string; tag?: string };
+    if (item.kind !== "list") throw Error("fixture_preview_unavailable");
+    const matches = assets.filter(row => row.name.includes(item.query ?? "") &&
+      (!item.tag || row.tags.includes(item.tag)));
+    return { libraryId: "fixture", page: { assets: matches, next: null } };
+  });
+  render(<VisualAssetsApp isolated invoke={invoke} workspaceId="w" />);
+  await screen.findByText("山影.png");
+  const filename = screen.getByRole("searchbox", { name: "Search image filenames" });
+  fireEvent.change(filename, { target: { value: "山影" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText("山影.png");
+
+  fireEvent.change(filename, { target: { value: " 海湾 " } });
+  fireEvent.click(screen.getByRole("button", { name: "插画" }));
+  await screen.findByText("海湾.png");
+  expect(screen.queryByText("山影.png")).toBeNull();
+  expect(invoke).toHaveBeenCalledWith("visual_assets_control", {
+    workspaceId: "w", request: { kind: "list", after: 0, query: "海湾", tag: "插画" },
+  });
+  fireEvent.change(filename, { target: { value: "设备巡检记录" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText("No assets match these filters.");
+  expect(screen.queryByText("海湾.png")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  await screen.findByText("山影.png");
+  expect(screen.getByText("海湾.png")).toBeTruthy();
+});
+
 it("returns focus to the same image after cancel but preserves an intentional focus change during save", async () => {
   let finish!: () => void;
   const onSave = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));

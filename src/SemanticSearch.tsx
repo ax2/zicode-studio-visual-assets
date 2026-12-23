@@ -73,6 +73,9 @@ export function SemanticSearch({
         })) as { cancelled?: boolean; concepts: string[] };
         if (!current() || response.cancelled) return;
         ranking = { query: phrase, concepts: response.concepts };
+        // Cancellation keeps the previous review. A new ranking supersedes it even if it fails.
+        setPreview(null);
+        setResult(null);
       }
       const page = (await request({
         kind: "searchConcepts",
@@ -81,7 +84,6 @@ export function SemanticSearch({
       })) as { matches: Hit[] };
       if (!current()) return;
       setPendingRanking(null);
-      setPreview(null);
       setResult({ concepts: ranking.concepts, matches: page.matches });
     } catch (e) {
       if (!current()) return;
