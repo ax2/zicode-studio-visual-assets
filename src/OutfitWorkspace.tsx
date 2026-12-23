@@ -64,15 +64,12 @@ function Workspace({
   const libraryId = useRef<string | undefined>(undefined);
   const request = useCallback<CreationRequest>(
     (action) =>
-      library(
-        {
-          kind: "creation",
-          sceneId: sceneId || "visual-creation",
-          libraryId: libraryId.current,
-          action,
-        },
-        { retryBusy: action.kind !== "status" },
-      ),
+      library({
+        kind: "creation",
+        sceneId: sceneId || "visual-creation",
+        libraryId: libraryId.current,
+        action,
+      }),
     [library, sceneId],
   );
   const [config, setConfig] = useState<{
