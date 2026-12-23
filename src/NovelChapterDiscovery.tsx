@@ -1,11 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { type CharacterFacet, characterFacets } from "./characterFacets";
 import { type Chapter, NovelChapterPicker } from "./NovelChapterPicker";
 import { NovelChapterWatch } from "./NovelChapterWatch";
 import type { CharacterRequest } from "./useCharacterRecords";
-
-import { useScopedConfirmation } from "./use-scoped-confirmation";
 
 const statuses = {
   new: "No draft for this chapter and facet",
@@ -36,13 +34,9 @@ export function NovelChapterDiscovery({
   const [needsWorkOnly, setNeedsWorkOnly] = useState(true);
   const [page, setPage] = useState<Page>();
   const [chapter, setChapter] = useState<Chapter>();
-  const [editorBusy, setEditorBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const blocked = disabled || busy || !!chapter;
-  const closeScope = useMemo(() => ({ request, characterId, chapter, disabled, editorBusy }),
-    [request, characterId, chapter, disabled, editorBusy]);
-  const closing = useScopedConfirmation(closeScope);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -209,31 +203,20 @@ export function NovelChapterDiscovery({
         </p>
       )}
       {chapter && (
-        <>
-          <button
-            type="button"
-            className="ui-button"
-            disabled={disabled || editorBusy || closing.pending}
-            onClick={() => {
-              void closing.confirm(t("Close this chapter editor and discard any unsaved draft?"), () => setChapter(undefined));
-            }}
-          >
-            {t("Close current chapter editor")}
-          </button>
-          <NovelChapterPicker
-            initial={{ notebookId, chapter, facet }}
-            characterId={characterId}
-            characterName={characterName}
-            request={request}
-            onBusyChange={setEditorBusy}
-            disabled={disabled || closing.pending}
-            onSaved={() => {
-              setChapter(undefined);
-              setPage(undefined);
-              onSaved();
-            }}
-          />
-        </>
+        <NovelChapterPicker
+          initial={{ notebookId, chapter, facet }}
+          characterId={characterId}
+          characterName={characterName}
+          request={request}
+          confirmClose
+          onClose={() => setChapter(undefined)}
+          disabled={disabled}
+          onSaved={() => {
+            setChapter(undefined);
+            setPage(undefined);
+            onSaved();
+          }}
+        />
       )}
       {busy && <p role="status">{t("Loading…")}</p>}
       {error && <p role="alert">{error}</p>}
