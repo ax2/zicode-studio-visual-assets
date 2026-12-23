@@ -1,0 +1,5 @@
+{
+  "sdk/ime.ts": "shared/frontend/src/shared/ime.ts",
+  "sdk/index.ts": "core/index.ts",
+  "sdk/package.json": "core/package.json"
+}
