@@ -45,3 +45,13 @@ verify 执行类型检查、前端测试、构建和源码打包，需要 Git �
 在 package.json 递增版本并将变更提交到 main，推送对应的 vX.Y.Z 标签。Windows CI 通过后发布 `studio-visual-assets.json`。快照包含 src 下的应用代码和测试、明确列出的 Rust 业务模块、两份样式和中文翻译。SDK、调试宿主、本地数据库和构建产物不进入快照。添加模块时同步检查 scripts/pack.mjs 和桌面端的路径规则。
 
 标签发布要求工作树干净，包小于 8 MiB 且最多 500 个文件。[Studio 主仓库](https://github.com/ax2/zicode-studio-desktop) 按子应用分别提出升级 PR，校验快照并运行回归。桌面构建只恢复已合入锁文件的版本。本仓开发分支和本地调试数据不参与桌面发版。详见[交付流程](https://github.com/ax2/zicode-studio-desktop/blob/main/docs/studio-apps.md)。
+
+## 单独运行和升级 SDK
+
+在本仓库使用 Node 22、Bun 1.4.3、Git 和 curl。运行 `bun install --frozen-lockfile` 时从 [Studio SDK](https://github.com/ax2/zicode-studio-sdk) 的正式发布包按锁恢复，无需桌面源码或相邻工作目录。
+
+- `bun run dev` 启动[内存模式](http://127.0.0.1:5194/)。在 `src/` 设置断点，开发宿主位于 `dev/`。
+- `bun run dev:native` 启动[独立 Rust 服务](http://127.0.0.1:5184/)。服务只监听本机。按 Ctrl+C 停止。操作系统的窗口和授权仍需在桌面验收。
+- 切换分支后可运行 `bun run sdk:restore`。通过 `bun run sdk:verify` 检查文件，通过 `bun run verify` 验证应用。首次离线恢复可用环境变量 `STUDIO_SDK_ARCHIVE` 指定对应版本的 `studio-sdk.json`。摘要和版本检查仍会执行。
+
+[使用清单](studio-sdk.files.json)中的路径都由[版本锁](studio-sdk.lock.json)管理。请在 SDK 仓库修改共享模块，本地编辑会阻止覆盖。[自动升级](.github/workflows/studio-sdk.yml)每六小时检查正式版，兼容升级只修改 SDK 锁，检查通过后合并。应用包声明接口版本 `1.0.0`，不包含 SDK 源码。更新 SDK 不会发布应用或桌面安装包。
