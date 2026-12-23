@@ -114,6 +114,34 @@ it("recovers a finished job, preserves its suggestion, and reports a changed bas
   expect(kinds).toEqual(["history", "adopt", "adopt", "history"]);
 });
 
+it("pins author edits to their source when refreshed chapters yield identical suggestions", async () => {
+  let citation = evidence;
+  const request = vi.fn<CharacterRequest>(async () => ({
+    entries: [{ id: "job", plan: { ...plan, evidence: citation }, state: "ready",
+      result: { text: "蓝衣" }, archivedDraftId: null }], next: null,
+  }));
+  render(<NovelModelHistory request={request} characterId="role" onSaved={vi.fn()} disabled={false} />);
+  fireEvent.click(screen.getByText("Saved model tasks"));
+  fireEvent.click(await screen.findByText(/The bridge · local/));
+  const editor = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+  fireEvent.change(editor(), { target: { value: "作者改为蓝色长衫" } });
+  citation = { ...evidence, chapterTitle: "雨桥", revision: "v2", line: 7, quote: "她换上蓝色雨衣。" };
+  const refresh = screen.getByText("Refresh model tasks");
+  fireEvent.click(refresh);
+  fireEvent.click(await screen.findByText(/雨桥 · local/));
+  expect(editor().value).toBe("蓝衣");
+  expect(screen.getByText("雨桥 · Line 7")).toBeTruthy();
+  expect(screen.getByText("v2")).toBeTruthy();
+  expect(screen.getByText(citation.quote)).toBeTruthy();
+  fireEvent.change(editor(), { target: { value: "作者改为防水外套" } });
+  citation = evidence;
+  fireEvent.click(refresh);
+  fireEvent.click(await screen.findByText(/The bridge · local/));
+  expect(editor().value).toBe("作者改为蓝色长衫");
+  expect(screen.getByText(evidence.quote)).toBeTruthy();
+  expect(request.mock.calls.map(([r]) => (r.action as { kind: string }).kind)).toEqual(["history", "history", "history"]);
+});
+
 it("reads archived evidence without a model job or chapter access", async () => {
   const request = vi.fn<CharacterRequest>(async () => ({
     source: { plan, result: { text: "Archived original" } },

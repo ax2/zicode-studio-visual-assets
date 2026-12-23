@@ -74,10 +74,15 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
     setBusy(true);
     setError("");
     try {
-      const checked = new Map<string, ReviewCheck>();
+      const checked = new Map(reviews);
       for (let index = 0; index < drafts.length; index += 10) {
         const draftIds = drafts.slice(index, index + 10).map(({ id }) => id);
-        for (const entry of await readDraftReviews(draftIds)) checked.set(entry.id, entry);
+        const remaining = new Set(draftIds);
+        for (const entry of await readDraftReviews(draftIds)) {
+          if (!remaining.delete(entry.id)) throw Error("Unexpected draft review");
+          checked.set(entry.id, entry);
+        }
+        if (remaining.size) throw Error("Incomplete draft review");
       }
       setReviews(checked);
     } catch {
@@ -92,7 +97,8 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
     setError("");
     try {
       await request({ kind: "approve", id });
-      setReviews(new Map());
+      // Approval invalidates earlier clean checks, but cannot resolve another draft's conflict.
+      setReviews(previous => new Map([...previous].filter(([other, check]) => other !== id && needsReview(check))));
       records.reload();
       onApproved();
     } catch (reason) {

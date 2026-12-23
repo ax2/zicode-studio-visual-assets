@@ -8,6 +8,67 @@ import { type Invoke, AssetLibrary as VisualAssetsApp } from "./AssetLibrary";
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (value: string) => value }));
 afterEach(cleanup);
 
+it("keeps a chapter conflict through another approval and an incomplete incremental check", async () => {
+  const drafts = ["桥头", "市集"].map((title, i) => ({
+    id: title, facet: "identity", baseVersion: 1, approvedVersion: null,
+    model: { edited: true }, text: "作者设定" + i, evidence: {
+      workspaceId: "fixture", notebookId: "book", chapterId: title, chapterTitle: title,
+      revision: "v1", line: 2, quote: title + "的灯亮了。",
+    },
+  }));
+  let approved = false;
+  const request = vi.fn<CharacterRequest>(async action => {
+    if (action.kind === "list") return {
+      entries: approved ? [drafts[0], { ...drafts[1], approvedVersion: 2 }] : drafts, next: null,
+    };
+    if (action.kind === "review") return {
+      entries: drafts.slice(approved ? 1 : 0).map(({ id }) => ({
+        id, latest: { id, title: id, revision: id === "桥头" ? "v2" : "v1" },
+        chapterChanged: id === "桥头", baseChanged: false,
+      })),
+    };
+    if (action.kind === "approve" && action.id === "市集") {
+      approved = true;
+      return { version: 2 };
+    }
+    if (action.kind === "modelSource" && action.id === "市集") return {
+      source: {
+        plan: { evidence: drafts[1].evidence, model: { provider: "fixture", model: "local", endpoint: "offline" },
+          prompt: "市集人物", promptBytes: 12, maxPromptBytes: 1024, maxOutputTokens: 128, timeoutSeconds: 10 },
+        result: { text: "市集原始建议" },
+      },
+    };
+    throw Error("Unexpected action");
+  });
+  render(<NovelDraftPanel characterId="role" characterName="绘光" request={request} disabled={false} onApproved={vi.fn()} />);
+  fireEvent.click(screen.getByText("Manuscript character drafts"));
+  const check = await screen.findByText("Check loaded chapters for changes");
+  fireEvent.click(check);
+  const old = await screen.findByText(/桥头.*Review needed/);
+  fireEvent.click(old);
+  const card = within(old.closest("details")!);
+  const approve = card.getByRole<HTMLButtonElement>("button", { name: "Approve as character version" });
+  const current = screen.getByText(/市集.*Pending approval/);
+  fireEvent.click(current);
+  fireEvent.click(within(current.closest("details")!).getByText("Approve as character version"));
+  await screen.findByText(/市集.*Approved version 2/);
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(check);
+  await screen.findByText("Could not check chapter revisions.");
+  expect(approve.disabled).toBe(true);
+  expect(card.getByText("作者设定0")).toBeTruthy();
+  expect(card.getByText("桥头的灯亮了。")).toBeTruthy();
+  const saved = within(screen.getByText(/市集.*Approved version 2/).closest("details")!);
+  fireEvent.click(saved.getByText("View archived model source"));
+  await saved.findByText("市集原始建议");
+  expect(saved.getByText("作者设定1")).toBeTruthy();
+  expect(saved.getByText("市集的灯亮了。")).toBeTruthy();
+  expect(card.queryByText("市集原始建议")).toBeNull();
+  expect(request.mock.calls.map(([action]) => action.kind)).toEqual([
+    "list", "review", "approve", "list", "review", "modelSource",
+  ]);
+});
+
 it("uses a pinned Notes excerpt and keeps unsaved author edits when approving a draft", async () => {
   const evidence = {
     workspaceId: "workspace",
