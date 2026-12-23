@@ -49,7 +49,7 @@ type Attempt = {
   id: string;
   port: number;
   promptId?: string | null;
-  providerFee?: number;
+  providerFee?: number | null;
   executionUsage?: { startedAtMs: number; finishedAtMs: number } | null;
   state: keyof typeof states;
   interruptedBeforeSubmit?: boolean;
@@ -59,6 +59,11 @@ type Attempt = {
 type Budget = { providerFeeLimit: number };
 const pending = new Set(["submitting", "unknown", "submitted", "queued", "running"]);
 const completed = new Set(["ready", "no_output", "failed"]);
+
+function validTiming(usage: Attempt["executionUsage"]): usage is NonNullable<Attempt["executionUsage"]> {
+  return usage != null && Number.isSafeInteger(usage.startedAtMs) && usage.startedAtMs >= 0 &&
+    Number.isSafeInteger(usage.finishedAtMs) && usage.finishedAtMs >= usage.startedAtMs;
+}
 
 function readPlan(response: unknown) {
   const result = response as { token?: string; plan?: Plan };
@@ -171,6 +176,7 @@ function GenerationControls({ characterId, recipeId, version, disabled, request,
     setStatusError(false);
     try {
       const { attempt } = (await request({ kind: "refresh", id })) as { attempt: Attempt };
+      if (attempt.id !== id) throw new Error("Mismatched generation attempt");
       setAttempts((entries) => (entries ?? []).map((entry) => (entry.id === id ? attempt : entry)));
     } catch {
       setStatusError(true);
@@ -254,21 +260,20 @@ function GenerationControls({ characterId, recipeId, version, disabled, request,
             )}{" "}
             · 127.0.0.1:{attempt.port}
           </p>
-          {attempt.providerFee !== undefined && (
-            <p>
-              {t("Provider charge through Studio")} · {attempt.providerFee}
-            </p>
-          )}
+          <p>
+            {t("Provider charge through Studio")} ·{" "}
+            {Number.isFinite(attempt.providerFee) ? attempt.providerFee : t("Unavailable")}
+          </p>
           {completed.has(attempt.state) && (
             <p>
               {t("ComfyUI execution time")} ·{" "}
-              {attempt.executionUsage
+              {validTiming(attempt.executionUsage)
                 ? `${(attempt.executionUsage.finishedAtMs - attempt.executionUsage.startedAtMs).toLocaleString()} ms`
                 : t("Unavailable")}
             </p>
           )}
           {(pending.has(attempt.state) ||
-            (completed.has(attempt.state) && attempt.promptId && !attempt.executionUsage)) && (
+            (completed.has(attempt.state) && attempt.promptId && !validTiming(attempt.executionUsage))) && (
             <button
               type="button"
               className="ui-button"

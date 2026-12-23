@@ -1,10 +1,51 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ComfyGeneration } from "./ComfyGeneration";
 import type { CharacterRequest } from "./useCharacterRecords";
 
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (value: string) => value }));
 afterEach(cleanup);
+
+it.each([
+  { startedAtMs: 900, finishedAtMs: 300 },
+  { startedAtMs: null, finishedAtMs: 300 },
+  { startedAtMs: 100 },
+  { startedAtMs: 100, finishedAtMs: Number.MAX_SAFE_INTEGER + 1 },
+])("keeps invalid execution times retryable and distinguishes missing charges from zero: %j", async executionUsage => {
+  const attempt = { id: "saved", port: 8188, promptId: "prompt", state: "failed", outputs: [] };
+  const request = vi.fn<CharacterRequest>(async action => {
+    if (action.kind === "list") return { attempts: [{ ...attempt, executionUsage, providerFee: null }] };
+    if (action.kind === "refresh") return { attempt: {
+      ...attempt, providerFee: 0, executionUsage: { startedAtMs: 300, finishedAtMs: 300 },
+    } };
+    throw Error("Unexpected generation action");
+  });
+  render(<ComfyGeneration characterId="role" recipeId="recipe" version={1} disabled={false} request={request} />);
+  fireEvent.click(screen.getByText("Local ComfyUI generation"));
+  await screen.findByText(/ComfyUI reported a generation error/);
+  expect(screen.getByText(/ComfyUI execution time/).textContent).toBe("ComfyUI execution time · Unavailable");
+  expect(screen.getByText(/Provider charge through Studio/).textContent).toBe("Provider charge through Studio · Unavailable");
+  fireEvent.click(screen.getByText("Check execution time"));
+  await screen.findByText("ComfyUI execution time · 0 ms");
+  expect(screen.getByText("Provider charge through Studio · 0")).toBeTruthy();
+  expect(screen.queryByText("Check execution time")).toBeNull();
+  expect(request.mock.calls.map(([action]) => action.kind)).toEqual(["list", "refresh"]);
+});
+
+it("does not unlock a running generation with another attempt's receipt", async () => {
+  const attempt = { id: "running", port: 8188, state: "running", outputs: [] };
+  const request = vi.fn<CharacterRequest>(async action => action.kind === "list"
+    ? { attempts: [attempt] }
+    : { attempt: { ...attempt, id: "other", state: "ready", providerFee: 99 } });
+  render(<ComfyGeneration characterId="role" recipeId="recipe" version={1} disabled={false} request={request} />);
+  fireEvent.click(screen.getByText("Local ComfyUI generation"));
+  const check = await screen.findByRole("button", { name: "Check generation status" });
+  await act(async () => { fireEvent.click(check); });
+  expect(screen.queryByText(/Generating images/)).toBeTruthy();
+  expect(screen.queryByText(/Provider charge through Studio.*99/)).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review local generation" }).disabled).toBe(true);
+  expect(screen.getByText("Reload generation attempts")).toBeTruthy();
+});
 
 it("rechecks saved attempts before permitting another plan after a lost confirmation receipt", async () => {
   let reads = 0;
