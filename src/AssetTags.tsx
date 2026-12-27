@@ -1,9 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { isImeComposing, t } from "@zicode/studio-sdk";
 import { AssetTagPreview, previewTagChanges } from "./AssetTagPreview";
+import { useTagDraft, type TagDraft } from "./TagDrafts";
 
 interface Props {
   assetId: number;
+  digest?: string;
   name: string;
   tags: string[];
   disabled: boolean;
@@ -12,19 +14,20 @@ interface Props {
   onFilter: (tag: string) => void;
 }
 
-export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFilter }: Props) {
-  const [draft, setDraft] = useState<{ previous: string[]; text: string } | null>(null);
+export function AssetTags({ assetId, digest, name, tags, disabled, onSave, onSaved, onFilter }: Props) {
+  const [draft, setDraft] = useTagDraft(assetId, digest);
   const [composing, setComposing] = useState(false);
   const previewId = useId();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { saving = false, error } = draft ?? {};
+  const focusOnOpen = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const editing = draft !== null;
 
   useLayoutEffect(() => {
-    if (editing) input.current?.focus();
+    if (editing && focusOnOpen.current) input.current?.focus();
+    focusOnOpen.current = false;
   }, [editing]);
 
   useLayoutEffect(() => {
@@ -47,18 +50,18 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
     setDraft(null);
   }
 
-  async function save(previous: string[], next: string[]) {
-    setSaving(true);
-    setError("");
+  async function save(current: TagDraft, next: string[]) {
+    setDraft({ ...current, saving: true, error: "" });
     try {
-      await onSave(previous, next);
+      await onSave(current.previous, next);
       const restoreEditFocus = editorOwnsFocus();
       setDraft(null);
       onSaved(restoreEditFocus);
     } catch (reason) {
       const code = String(reason);
-      setError(
-        t(
+      setDraft({
+        ...current,
+        error: t(
           code.includes("visual_assets_tags_changed") ||
             code.includes("visual_assets_library_changed")
             ? "Tags changed elsewhere. Refresh before editing again."
@@ -66,9 +69,7 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
               ? "Use up to 16 tags, each at most 32 characters."
               : "Could not save tags. Try again.",
         ),
-      );
-    } finally {
-      setSaving(false);
+      });
     }
   }
   if (draft === null) {
@@ -93,7 +94,7 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
           disabled={disabled}
           aria-label={t("Edit tags for {name}").replace("{name}", () => name)}
           onClick={() => {
-            setError("");
+            focusOnOpen.current = true;
             setDraft({ previous: [...tags], text: tags.join(", ") });
           }}
         >
@@ -109,7 +110,7 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
       className="visual-asset-tag-editor"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!blocked) void save(draft.previous, preview.next);
+        if (!blocked) void save(draft, preview.next);
       }}
     >
       <textarea

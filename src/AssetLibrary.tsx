@@ -5,6 +5,7 @@ import { SemanticSearch } from "./SemanticSearch";
 import { VisionLabels, type VisionRecord } from "./VisionLabels";
 import { PreviewLabels } from "./PreviewLabels";
 import { AssetTags } from "./AssetTags";
+import { TagDrafts } from "./TagDrafts";
 import { LibraryThumbnail } from "./LibraryThumbnail";
 import type { SavedAtlasSource } from "./AnimationPanel";
 import { DuplicateReview } from "./DuplicateReview";
@@ -477,6 +478,7 @@ export function AssetLibrary({
       <ContactSheet key={JSON.stringify(["contact-sheet", workspaceId, library?.id])} invoke={invoke} workspaceId={workspaceId}
         libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
       <div className="visual-assets-grid" ref={grid}>
+        <TagDrafts key={JSON.stringify([workspaceId, library?.id])}>
         {listing?.page.assets.map((asset) => (
           <figure className="ui-card visual-assets-tile" key={asset.id}>
             <div className="visual-assets-tile-image">
@@ -532,6 +534,7 @@ export function AssetLibrary({
             />
             <AssetTags
               assetId={asset.id}
+              digest={asset.digest}
               name={asset.name}
               tags={asset.tags ?? []}
               disabled={busy || backupBusy}
@@ -570,6 +573,7 @@ export function AssetLibrary({
             </div>
           </figure>
         ))}
+        </TagDrafts>
       </div>
       </ContactSheet>
       <nav className="ui-toolbar" aria-label={t("Pagination")}>
