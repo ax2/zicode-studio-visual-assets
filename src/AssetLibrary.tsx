@@ -390,7 +390,7 @@ export function AssetLibrary({
       </form>
       <div className="visual-assets-toolstrip">
         {library && listing?.duplicateReviewAvailable && !backupBusy && (
-          <DuplicateReview key={JSON.stringify([workspaceId, library.id, refresh])}
+          <DuplicateReview isolated={isolated} key={JSON.stringify([workspaceId, library.id, refresh])}
             invoke={invoke} workspaceId={workspaceId} libraryId={library.id} />
         )}
       {!isolated && sceneId && library && (
