@@ -134,6 +134,13 @@ export default {
     "透明水彩画：明亮的层叠渲染、湿画法形成的柔和边缘、自然的颜料颗粒与可见纸张纹理。保持原图主体与构图可识别。",
   Automatic: "自动",
   "Preview unavailable": "预览不可用",
+  "Enlarge thumbnail": "放大缩略图",
+  "Thumbnail viewer": "查看缩略图",
+  "Close preview": "关闭预览",
+  "Previous thumbnail": "上一张",
+  "Next thumbnail": "下一张",
+  "Fit to window": "适应窗口",
+  "Actual pixels": "实际像素",
   "Source images": "来源图片",
   "Read saved image source": "查看已保存的图片来源",
   "Could not read the saved image source. Retry after the library is available.":
