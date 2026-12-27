@@ -702,6 +702,8 @@ export default {
   "Cancel selection": "取消选图",
   "Search again to show images for the new filename.": "文件名已修改，按回车或点搜索查看新结果。",
   "Could not load images from the library.": "未能加载图库图片。",
+  "Filename": "图片文件名",
+  "Tag": "标签",
   "Filter by tag": "按标签筛选",
   "Results still show the previous search. Search again to apply your changes.": "当前仍显示上次的结果，请重新搜索以应用更改。",
   "Restore search terms": "还原搜索条件",
