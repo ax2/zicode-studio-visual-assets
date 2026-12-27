@@ -1,7 +1,12 @@
 export default {
   "Matching thumbnails": "缩略图相同",
   "Offline plan preview": "离线方案预览",
-  "Offline preview only. No images will be uploaded or generated.": "仅预览离线方案，不会上传或生成图片。",
+  "Offline preview only. No uploads, model calls or image generation.": "仅预览离线方案，不上传图片、不调用模型，也不生成图片。",
+  "This plan uses no reference images.": "此方案未使用参考图。",
+  "Clothing reference": "服装参考图",
+  "Library asset #{id}": "图库编号 #{id}",
+  "Thumbnail SHA-256": "缩略图摘要 SHA-256",
+  "Reference SHA-256": "参考图摘要 SHA-256",
   "Local references": "本地参考图",
   "Add to contact sheet": "加入联系表",
   "Contact sheet": "联系表",

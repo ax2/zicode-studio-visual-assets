@@ -473,7 +473,7 @@ it("shows local references without upload or generation controls in offline plan
   render(<CreationReview plan={plan} isStyle={false} busy={false} onCancel={cancel} />);
   expect(screen.getByRole("region", { name: "Offline plan preview" })).toBeTruthy();
   expect(screen.getByText(/Offline preview only/)).toBeTruthy();
-  expect(screen.getByText("Local references · person.png")).toBeTruthy();
+  expect(screen.getByRole("list", { name: "Local references" }).textContent).toContain("person.png");
   expect(screen.queryByText(/Images to upload/)).toBeNull();
   fireEvent.click(screen.getByRole("button"));
   expect(cancel).toHaveBeenCalledOnce();
