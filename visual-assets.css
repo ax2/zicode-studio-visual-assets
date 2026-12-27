@@ -227,7 +227,8 @@
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border-block-end: 1px solid var(--border);
 }
-.visual-assets-tile-image > :is(img,.visual-assets-placeholder) {
+.visual-assets-tile-image > :is(.visual-thumbnail-open,.visual-assets-placeholder),
+.visual-thumbnail-open img {
   display: grid;
   inline-size: 100%;
   block-size: 100%;
@@ -235,6 +236,78 @@
   aspect-ratio: auto;
   object-fit: contain;
 }
+.visual-assets-tile-image .visual-thumbnail-open {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.visual-thumbnail-open svg {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  width: var(--space-8);
+  height: var(--space-8);
+  padding: var(--space-2);
+  color: var(--text);
+  background: var(--bg-solid);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+}
+.visual-assets-shell .visual-thumbnail-open:focus-visible {
+  outline-offset: calc(-1 * var(--space-1));
+}
+.visual-thumbnail-viewer {
+  box-sizing: border-box;
+  inline-size: min(calc(var(--space-8) * 30), 94dvw);
+  block-size: 86dvh;
+  max-inline-size: 94dvw;
+  max-block-size: 94dvh;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: var(--bg-solid);
+  overflow-wrap: anywhere;
+}
+.visual-thumbnail-viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(var(--space-8), 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.visual-thumbnail-viewer::backdrop {background: rgb(0 0 0 / 60%);}
+.visual-thumbnail-viewer header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.visual-thumbnail-canvas {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: auto;
+  background: var(--bg-glass);
+  border-radius: var(--radius-md);
+}
+.visual-thumbnail-canvas img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+.visual-thumbnail-canvas[data-actual="true"] img {
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: none;
+  margin: auto;
+}
+.visual-thumbnail-viewer footer {flex-wrap: wrap; gap: var(--space-2);}
+.visual-thumbnail-viewer footer button:last-child {margin-inline-start: auto;}
 .visual-assets-tile > figcaption {
   padding: var(--space-3) var(--space-4) var(--space-2);
   font-weight: 600;
