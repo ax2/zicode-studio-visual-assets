@@ -16,7 +16,7 @@ function mount({
 }: {
   listingLibrary?: string;
   historyReceipt?: unknown;
-  lostApprovalReceipt?: "matches" | "empty" | "wrong-digest" | "unavailable";
+  lostApprovalReceipt?: "matches" | "empty" | "busy" | "wrong-digest" | "unavailable";
 } = {}) {
   const calls: Record<string, unknown>[] = [];
   let nextAsset = 8;
@@ -61,6 +61,7 @@ function mount({
       if (!lostApprovalReceipt) return receipt;
       savedApproval = { ...receipt, sha256: lostApprovalReceipt === "wrong-digest" ? "other" : receipt.sha256 };
       if (lostApprovalReceipt === "empty") return null;
+      if (lostApprovalReceipt === "busy") throw "visual_assets_busy";
       throw Error("Lost approval receipt");
     }
     throw Error("Unexpected creation action");
@@ -89,7 +90,7 @@ async function approveGameImage() {
   return screen.findByRole("button", { name: "Use as sprite atlas" });
 }
 
-it.each(["matches", "empty"] as const)("recovers a committed approval and opens that image in the atlas (%s)", async outcome => {
+it.each(["matches", "empty", "busy"] as const)("recovers a committed approval and opens that image in the atlas (%s)", async outcome => {
   const { calls } = mount({ lostApprovalReceipt: outcome });
   await requestGameApproval();
   await screen.findByText("Generated image saved to the library.");
