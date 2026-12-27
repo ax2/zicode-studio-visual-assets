@@ -5,6 +5,7 @@ import { SemanticSearch } from "./SemanticSearch";
 import { VisionLabels, type VisionRecord } from "./VisionLabels";
 import { PreviewLabels } from "./PreviewLabels";
 import { AssetTags } from "./AssetTags";
+import { LibraryThumbnail } from "./LibraryThumbnail";
 import type { SavedAtlasSource } from "./AnimationPanel";
 import { DuplicateReview } from "./DuplicateReview";
 import { BackupPanel } from "./BackupPanel";
@@ -480,9 +481,7 @@ export function AssetLibrary({
           <figure className="ui-card visual-assets-tile" key={asset.id}>
             <div className="visual-assets-tile-image">
             {previews[asset.id]?.url ? (
-              <img
-                src={previews[asset.id].url}
-                alt={asset.name}
+              <LibraryThumbnail asset={asset} page={listing.page.assets} previews={previews}
                 onError={() =>
                   setPreviews((previous) => ({
                     ...previous,
