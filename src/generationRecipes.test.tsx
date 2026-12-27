@@ -7,6 +7,17 @@ import type { CharacterRequest } from "./useCharacterRecords";
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (value: string) => value }));
 afterEach(cleanup);
 
+async function chooseInput(picker: HTMLSelectElement, name: string, value: string) {
+  await waitFor(() => {
+    expect(picker.disabled).toBe(false);
+    const option = within(picker).getByRole<HTMLOptionElement>("option", { name });
+    expect(option.disabled).toBe(false);
+    expect(option.value).toBe(value);
+  });
+  fireEvent.change(picker, { target: { value } });
+  expect(picker.value).toBe(value);
+}
+
 it("pins chosen inputs and keeps the settings text intact when reviewing an older version", async () => {
   const versions: { version: number; draft: RecipeDraft }[] = [];
   const settings = '{ "seed": 9223372036854775807 }';
@@ -55,10 +66,9 @@ it("pins chosen inputs and keeps the settings text intact when reviewing an olde
   fireEvent.click(screen.getByRole("button", { name: "Generation recipes" }));
   const identity = screen.getByRole<HTMLSelectElement>("combobox", { name: "Identity version" });
   await waitFor(() => expect(identity.value).toBe("2"));
-  fireEvent.change(identity, { target: { value: "1" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Approved reference set" }), {
-    target: { value: "9" },
-  });
+  await chooseInput(identity, "Version 1", "1");
+  const references = screen.getByRole<HTMLSelectElement>("combobox", { name: "Approved reference set" });
+  await chooseInput(references, "已批准的旧参考 · 9", "9");
   fireEvent.change(screen.getByRole("textbox", { name: "Recipe name" }), {
     target: { value: "夜景" },
   });
@@ -112,6 +122,8 @@ it("keeps a stale recipe draft pinned to the version it was edited from across t
     prompt: "Original prompt", negativePrompt: "", settingsJson: '{ "seed": 1 }',
   };
   const versions = [{ version: 1, draft: initial }];
+  let releaseReferences!: () => void;
+  const referencesReady = new Promise<void>(resolve => { releaseReferences = resolve; });
   const request = vi.fn<CharacterRequest>(async (action) => {
     switch (action.kind) {
       case "recipes":
@@ -119,6 +131,7 @@ it("keeps a stale recipe draft pinned to the version it was edited from across t
       case "revisions":
         return { entries: action.facet === "identity" ? [{ version: 2, text: "New identity" }, { version: 1, text: "Earlier identity" }] : [], next: null };
       case "referenceSets":
+        await referencesReady;
         return { entries: [{ id: 10, name: "Current reference" }, { id: 9, name: "Previous reference" }], next: null };
       case "recipeVersions":
         return { entries: [...versions], next: null };
@@ -149,9 +162,15 @@ it("keeps a stale recipe draft pinned to the version it was edited from across t
   const prompt = (editor: typeof first) => editor.getByRole<HTMLTextAreaElement>("textbox", { name: "Generation prompt" });
   const writes = () => request.mock.calls.map(([action]) => action).filter(({ kind }) => kind === "appendRecipe");
 
+  const references = second.getByRole<HTMLSelectElement>("combobox", { name: "Approved reference set" });
+  expect(references.disabled).toBe(true);
+  expect(within(references).queryByRole("option", { name: "Current reference · 10" })).toBeNull();
+  await act(async () => releaseReferences());
+
   fireEvent.change(prompt(first), { target: { value: "Unsaved editor A text" } });
-  fireEvent.change(second.getByRole("combobox", { name: "Identity version" }), { target: { value: "2" } });
-  fireEvent.change(second.getByRole("combobox", { name: "Approved reference set" }), { target: { value: "10" } });
+  const identity = second.getByRole<HTMLSelectElement>("combobox", { name: "Identity version" });
+  await chooseInput(identity, "Version 2", "2");
+  await chooseInput(references, "Current reference · 10", "10");
   const newerSettings = '{ "seed": 9223372036854775807 }';
   fireEvent.change(second.getByRole("textbox", { name: "Generation settings (JSON)" }), { target: { value: newerSettings } });
   fireEvent.change(prompt(second), { target: { value: "Updated editor B prompt" } });

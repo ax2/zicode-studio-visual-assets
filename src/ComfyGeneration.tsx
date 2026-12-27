@@ -128,12 +128,13 @@ function GenerationControls({ characterId, recipeId, version, disabled, request,
             attempt,
             ...(entries ?? []).filter((entry) => entry.id !== attempt.id),
           ]);
-        } catch (reason) {
+        } catch {
           // A lost receipt may still mean a task was created. Do not plan again
           // until the saved attempt list has been read successfully.
           setConfirmationStatus("uncertain");
           setAttempts(null);
-          throw reason;
+          // The scoped warning below also survives navigation. The generic
+          // submit error would direct the user back to an unverified plan.
         }
       },
       cancel: (token) => request({ kind: "cancel", token }),
@@ -242,9 +243,11 @@ function GenerationControls({ characterId, recipeId, version, disabled, request,
           {t("Reload generation attempts")}
         </button>
       )}
+      {confirmationStatus === "uncertain" && (
+        <p role="status">{t("The previous confirmation outcome is unknown. Check saved attempts before starting another plan.")}</p>
+      )}
       {confirmationStatus === "uncertain" && currentAttempts && !active && (
         <div>
-          <p role="status">{t("The previous confirmation outcome is unknown. Check saved attempts before starting another plan.")}</p>
           <button type="button" className="ui-button" disabled={disabled || review.busy} onClick={() => { setReadStatus("ordinary"); setConfirmationStatus(null); }}>
             {t("Start another plan after checking")}
           </button>
