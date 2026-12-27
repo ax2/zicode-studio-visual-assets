@@ -173,10 +173,14 @@ function RecipeVersions({
   }
 
   async function show(version: number) {
+    // Unmount the old controls now so their review hook releases any unconfirmed plan.
+    setReview(undefined);
     setReviewing(true);
     setReviewError(false);
     try {
-      setReview((await request({ kind: "recipeInputs", id, recipeId, version })) as Review);
+      const next = (await request({ kind: "recipeInputs", id, recipeId, version })) as Review;
+      if (next?.recipe?.version !== version || !next.recipe.draft) throw Error("Invalid recipe version");
+      setReview(next);
     } catch {
       setReviewError(true);
     } finally {
