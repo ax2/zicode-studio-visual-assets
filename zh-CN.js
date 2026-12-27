@@ -92,8 +92,15 @@ export default {
   "Custom style": "自定义风格",
   "Style and preserved content": "风格与保留内容",
   "Style preset": "风格预设",
-  "Changing the preset replaces the style description. Edit it before reviewing the plan.":
-    "切换预设会替换风格描述；可在审核计划前修改。",
+  "Each preset keeps its draft until you leave this page. Strength and content to preserve are shared.":
+    "每个预设的描述会分别保留，离开本页后清除。风格强度和需要保留的内容由各预设共用。",
+  "Enter a style description before review.": "审核方案前请填写风格描述。",
+  "Default style description": "默认描述",
+  "Edited style description": "已编辑描述",
+  "Restore default description": "恢复默认描述",
+  "Undo description reset": "撤销恢复",
+  "Clear custom description": "清空自定义描述",
+  "Undo clearing the custom description": "撤销清空",
   "Style description": "风格描述",
   "Style strength": "风格强度",
   Subtle: "轻度",
