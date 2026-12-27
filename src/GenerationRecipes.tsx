@@ -36,7 +36,7 @@ export function GenerationRecipes(props: Props) {
   });
   const { uncertain, markUncertain: mark } = props.confirmationState ?? { uncertain: localUncertain, markUncertain };
   return (
-    <section className="ui-card" aria-label={t("Generation recipes")}>
+    <section className="ui-card visual-recipe-library" aria-label={t("Generation recipes")}>
       <button
         type="button"
         className="ui-button"
@@ -263,7 +263,7 @@ function SavedRecipe({ review }: { review: Review }) {
     referenceSet,
   } = review;
   return (
-    <section className="ui-card" aria-label={t("Saved recipe inputs")}>
+    <section className="ui-card visual-recipe-saved" aria-label={t("Saved recipe inputs")}>
       <h4>
         {t("Version")} {version}
       </h4>
