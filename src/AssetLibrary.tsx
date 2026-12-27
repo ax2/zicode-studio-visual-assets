@@ -5,6 +5,8 @@ import { SemanticSearch } from "./SemanticSearch";
 import { VisionLabels, type VisionRecord } from "./VisionLabels";
 import { PreviewLabels } from "./PreviewLabels";
 import { AssetTags } from "./AssetTags";
+import { TagDrafts } from "./TagDrafts";
+import { GalleryPagination } from "./GalleryPagination";
 import { LibraryThumbnail } from "./LibraryThumbnail";
 import type { SavedAtlasSource } from "./AnimationPanel";
 import { DuplicateReview } from "./DuplicateReview";
@@ -78,6 +80,8 @@ export function AssetLibrary({
   const [query, setQuery] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [tag, setTag] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
+  const pendingSearch = searchInput.trim() !== query || tagInput.trim() !== tag;
   const [collectionId, setCollectionId] = useState("");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
@@ -346,6 +350,7 @@ export function AssetLibrary({
           className="ui-input"
           aria-label={t("Search image filenames")}
           placeholder={t("Search image filenames")}
+          ref={searchField}
           value={searchInput}
           maxLength={64}
           onChange={(event) => setSearchInput(event.target.value)}
@@ -389,6 +394,18 @@ export function AssetLibrary({
           {t("Clear search")}
         </button>
       </form>
+      {pendingSearch && (
+        <div className="ui-toolbar">
+          <span role="status">{t("Results still show the previous search. Search again to apply your changes.")}</span>
+          <button type="button" className="ui-button ui-button--sm" onClick={() => {
+            setSearchInput(query);
+            setTagInput(tag);
+            searchField.current?.focus();
+          }}>
+            {t("Restore search terms")}
+          </button>
+        </div>
+      )}
       <div className="visual-assets-toolstrip">
         {library && listing?.duplicateReviewAvailable && !backupBusy && (
           <DuplicateReview isolated={isolated} key={JSON.stringify([workspaceId, library.id, refresh])}
@@ -477,6 +494,7 @@ export function AssetLibrary({
       <ContactSheet key={JSON.stringify(["contact-sheet", workspaceId, library?.id])} invoke={invoke} workspaceId={workspaceId}
         isolated={isolated} libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
       <div className="visual-assets-grid" ref={grid}>
+        <TagDrafts key={JSON.stringify([workspaceId, library?.id])}>
         {listing?.page.assets.map((asset) => (
           <figure className="ui-card visual-assets-tile" key={asset.id}>
             <div className="visual-assets-tile-image">
@@ -532,6 +550,7 @@ export function AssetLibrary({
             />
             <AssetTags
               assetId={asset.id}
+              digest={asset.digest}
               name={asset.name}
               tags={asset.tags ?? []}
               disabled={busy || backupBusy}
@@ -570,30 +589,21 @@ export function AssetLibrary({
             </div>
           </figure>
         ))}
+        </TagDrafts>
       </div>
       </ContactSheet>
-      <nav className="ui-toolbar" aria-label={t("Pagination")}>
-        <button
-          type="button"
-          className="ui-button"
-          disabled={busy || cursors.length < 2}
-          onClick={() => setCursors((values) => values.slice(0, -1))}
-        >
-          {t("Previous")}
-        </button>
-        <span>{cursors.length}</span>
-        <button
-          type="button"
-          className="ui-button"
-          disabled={busy || listing?.page.next == null}
-          onClick={() => {
-            const next = listing?.page.next;
-            if (next != null) setCursors((values) => [...values, next]);
-          }}
-        >
-          {t("Next")}
-        </button>
-      </nav>
+      <GalleryPagination
+        page={cursors.length}
+        next={listing?.page.next}
+        disabled={busy || backupBusy}
+        pending={pendingSearch}
+        onPrevious={() => setCursors(values => values.slice(0, -1))}
+        onNext={next => setCursors(values => [...values, next])}
+        onSearch={() => {
+          applyFilters();
+          searchField.current?.focus();
+        }}
+      />
     </section>
   );
 }
