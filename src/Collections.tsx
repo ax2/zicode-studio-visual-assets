@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t } from "@zicode/studio-sdk";
+import { CollectionSearch, useCollectionFilter } from "./CollectionSearch";
 
 export interface Collection {
   id: string;
@@ -42,7 +43,8 @@ export function CollectionToolbar({
   onSelect,
   onEdit,
 }: ToolbarProps) {
-  const current = collections.find((entry) => entry.id === selected);
+  const filter = useCollectionFilter(collections, selected);
+  const current = filter.target;
   const [mode, setMode] = useState<
     { kind: "create" } | { kind: "rename" | "delete"; target: Collection } | null
   >(null);
@@ -50,9 +52,11 @@ export function CollectionToolbar({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const unavailable = disabled || saving;
+  const editBlocked = unavailable || !!(mode && mode.kind !== "create" &&
+    (current?.id !== mode.target.id || current.name !== mode.target.name));
 
   async function save() {
-    if (unavailable || !mode) return;
+    if (editBlocked || !mode) return;
     const name = draft.trim();
     let edit: CollectionEdit;
     if (mode.kind === "create" && name) edit = { kind: "create", name };
@@ -74,13 +78,15 @@ export function CollectionToolbar({
   }
 
   return (
-    <section aria-label={t("Collections")}>
+    <section className="visual-assets-collections" aria-label={t("Collections")}>
+      {collections.length > 0 && <CollectionSearch filter={filter} disabled={unavailable} />}
       <div className="ui-toolbar">
         <select
+          ref={filter.select}
           className="ui-select"
           aria-label={t("Filter by collection")}
           value={selected}
-          disabled={unavailable}
+          disabled={unavailable || !filter.results.length}
           onChange={(event) => {
             setMode(null);
             setError("");
@@ -88,7 +94,8 @@ export function CollectionToolbar({
           }}
         >
           <option value="">{t("All images")}</option>
-          {collections.map((entry) => (
+          {filter.hidden && <option value={selected} disabled>{t("Selected collection hidden")}</option>}
+          {filter.results.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.name}
             </option>
@@ -152,14 +159,14 @@ export function CollectionToolbar({
               aria-label={t("Collection name")}
               value={draft}
               maxLength={128}
-              disabled={unavailable}
+              disabled={editBlocked}
               onChange={(event) => setDraft(event.target.value)}
             />
           )}
           <button
             type="submit"
             className="ui-button"
-            disabled={unavailable || (mode.kind !== "delete" && !draft.trim())}
+            disabled={editBlocked || (mode.kind !== "delete" && !draft.trim())}
           >
             {t(mode.kind === "delete" ? "Confirm collection deletion" : "Save collection")}
           </button>
@@ -195,13 +202,17 @@ export function AssetCollectionPicker({
   disabled: boolean;
   onEdit: ToolbarProps["onEdit"];
 }) {
-  const [choice, setChoice] = useState<string | null>(null);
+  const [id, setId] = useState(() => selected || memberships[0] || "");
+  const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const id = choice ?? (selected || memberships[0] || "");
+  const filter = useCollectionFilter(collections, id, memberships);
   const member = memberships.includes(id);
+  const unavailable = disabled || saving;
   if (!collections.length) return null;
+
   async function change() {
+    if (unavailable || !filter.target) return;
     setSaving(true);
     setError("");
     try {
@@ -213,30 +224,46 @@ export function AssetCollectionPicker({
     }
   }
   return (
-    <div className="ui-toolbar">
-      <select
-        className="ui-select"
-        aria-label={t("Choose a collection for {name}").replace("{name}", () => name)}
-        value={id}
-        disabled={disabled || saving}
-        onChange={(event) => setChoice(event.target.value)}
-      >
-        <option value="">{t("Choose a collection")}</option>
-        {collections.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {entry.name}
-            {memberships.includes(entry.id) ? ` · ${t("In collection")}` : ""}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="ui-button ui-button--sm"
-        disabled={disabled || saving || !id}
-        onClick={() => void change()}
-      >
-        {t(member ? "Remove from collection" : "Add to collection")}
+    <div className="visual-assets-collections">
+      <button type="button" className="ui-button ui-button--ghost ui-button--sm"
+        aria-label={t("Find collections for {name}").replace("{name}", () => name)}
+        aria-expanded={searching} disabled={unavailable}
+        onClick={() => {
+          if (searching) filter.clear();
+          setSearching(!searching);
+        }}>
+        <span aria-hidden="true">{searching ? "▾ " : "▸ "}</span>{t("Find collections")}
       </button>
+      {searching && <CollectionSearch filter={filter} disabled={unavailable} assetName={name} />}
+      <div className="ui-toolbar">
+        <select
+          ref={filter.select}
+          className="ui-select"
+          aria-label={t("Choose a collection for {name}").replace("{name}", () => name)}
+          value={filter.hidden ? "" : id}
+          disabled={unavailable || !filter.results.length}
+          onChange={event => {
+            setError("");
+            setId(event.target.value);
+          }}
+        >
+          <option value="">{filter.hidden ? t("Selected collection hidden") : t("Choose a collection")}</option>
+          {filter.results.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name}
+              {memberships.includes(entry.id) ? ` · ${t("In collection")}` : ""}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="ui-button ui-button--sm"
+          disabled={unavailable || !filter.target}
+          onClick={() => void change()}
+        >
+          {t(member ? "Remove from collection" : "Add to collection")}
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </div>
   );
