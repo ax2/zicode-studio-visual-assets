@@ -158,6 +158,34 @@
 .visual-assets-intro > p,
 .visual-assets-library-heading + p,
 .visual-assets-workflow-inputs {color: var(--text-muted);}
+.visual-assets-collections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.visual-assets-collections > .ui-toolbar {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+.visual-assets-collections > button {justify-self: start;}
+.visual-assets-collections .ui-select,
+.visual-assets-collection-search input[type="search"] {
+  min-inline-size: 0;
+  inline-size: 0;
+  flex: 1 1 calc(var(--space-8) * 6);
+}
+.visual-assets-collection-search label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.visual-assets-toolstrip > details:has(.visual-assets-collections) > summary {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
 .visual-assets-query {
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--border);
