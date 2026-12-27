@@ -1,5 +1,7 @@
 # Zicode Studio 视觉创作中心
 
+[开发计划](docs/PLAN.md) · [跨机交接](docs/HANDOFF.md) · [开放事项](https://github.com/ax2/zicode-studio-visual-assets/issues) · [待评审改动](https://github.com/ax2/zicode-studio-visual-assets/pulls)
+
 Studio SDK 1.0 应用，独立开发素材库和创作界面。桌面端从 [GitHub Releases](https://github.com/ax2/zicode-studio-visual-assets/releases) 集成版本化源码。
 
 ## 本地调试
