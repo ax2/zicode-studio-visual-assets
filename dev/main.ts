@@ -6,10 +6,14 @@ import { memory, native, type LibraryRequest } from "./library";
 import { duplicateDemo } from "./duplicateDemo";
 import { chooseImages, examples, thumbnail } from "./previews";
 import { contactSheet, type ContactRequest } from "./contactSheet";
+import { relinkDemo } from "./relinkDemo";
 
 const persistent = import.meta.env.MODE === "native";
 const params = new URLSearchParams(location.search);
-const library = persistent ? native : params.get("demo") === "duplicates" ? duplicateDemo(memory()) : memory();
+const scenario = persistent ? null : params.get("demo");
+const base = persistent ? native : memory();
+const demo = scenario === "relink" ? relinkDemo(base, examples()) : undefined;
+const library = scenario === "duplicates" ? duplicateDemo(base) : demo?.library ?? base;
 const zh = params.get("lang") !== "en";
 setLocale(zh ? "zh-CN" : "en");
 document.documentElement.lang = zh ? "zh-CN" : "en";
@@ -19,7 +23,8 @@ language.href = "?" + params;
 language.textContent = zh ? "English" : "简体中文";
 document.querySelector("#mode")!.textContent = [
   persistent ? "Rust · SQLite" : zh ? "内存模式" : "Memory",
-  zh ? "离线调试 · 只存缩略图，不调用模型" : "Offline · Thumbnails only, no model requests",
+  demo ? (zh ? "模拟目录 · 仅更新示例引用" : "Synthetic folders · Sample references only")
+    : zh ? "离线调试 · 只存缩略图，不调用模型" : "Offline · Thumbnails only, no model requests",
 ].join(" / ");
 
 const workspaceId = "dev-visual-assets";
@@ -69,7 +74,8 @@ const invoke: Invoke = async (command, args) => {
 
 const container = document.querySelector<HTMLElement>("#app")!;
 async function start() {
-  for (const sample of examples()) await library({kind:"addPreview",...sample});
+  if (demo) await demo.seed();
+  else for (const sample of examples()) await library({kind:"addPreview",...sample});
   const app = setupVisualAssetsApp({invoke,isolated:true,getTarget:()=>({workspaceId})});
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());
