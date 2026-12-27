@@ -148,6 +148,21 @@
 }
 .visual-assets-query input[type="search"]:first-child {flex-grow: 2;}
 
+.asset-copy-review > p {margin-block-end: var(--space-2);}
+.asset-copy-filter {
+  margin-block: var(--space-3) var(--space-2);
+}
+.asset-copy-filter input[type="search"] {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+.asset-copy-filter .ui-select {
+  inline-size: auto;
+  min-inline-size: 0;
+}
+.asset-copy-list .ui-badge {
+  color: var(--accent-text);
+}
 .asset-copy-review > details {
   margin-block-start: var(--space-2);
   padding-block: var(--space-2);
@@ -292,6 +307,36 @@
   padding-block: var(--space-2);
   border-top: 1px solid var(--border);
 }
+.visual-assets-relink [aria-pressed="true"] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.visual-assets-relink-rows {
+  max-block-size: 44vh;
+  overflow: auto;
+}
+.visual-assets-relink-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  border-block-start: 1px solid var(--border);
+}
+.visual-assets-relink-row > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.visual-assets-relink .ui-toolbar [role="status"] {
+  display: grid;
+  margin-inline-end: auto;
+}
+@container (max-width: 38rem) {
+  .visual-assets-relink-row {grid-template-columns: minmax(0, 1fr);}
+  .visual-assets-relink .ui-toolbar [role="status"] {flex-basis: 100%;}
+}
 .visual-assets-relink .ui-select {
   width: auto;
   max-width: 100%;
@@ -305,10 +350,39 @@
 }
 .visual-contact-sheet .ui-toolbar {flex-wrap: wrap;}
 .visual-contact-sheet button {max-inline-size: 100%;}
-.visual-contact-sheet bdi {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.visual-sheet-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.visual-sheet-review > div {min-inline-size: 0;}
+.visual-sheet-order {
+  display: grid;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  max-block-size: 40vh;
+  overflow: auto;
+}
+.visual-sheet-order li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+.visual-sheet-position {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.visual-sheet-order bdi {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 38rem) {
+  .visual-sheet-order li {grid-template-columns: auto minmax(0, 1fr);}
+  .visual-sheet-order .ui-toolbar {grid-column: 1 / -1;}
 }
 .visual-contact-sheet img {
   max-inline-size: 100%;
