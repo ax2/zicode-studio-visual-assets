@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { ComfyGeneration } from "./ComfyGeneration";
 import type { OpenArchivedOutput } from "./ComfyOutputReview";
@@ -61,6 +61,7 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
   );
   const records = useCharacterRecords(read);
   const [selected, setSelected] = useState<Summary>();
+  const selectionRevision = useRef(0);
   const entries = records.page?.entries ?? [];
   const options =
     selected && !entries.some((entry) => entry.id === selected.id)
@@ -68,8 +69,10 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
       : entries;
 
   async function create(name: string, draft: RecipeDraft): Promise<undefined> {
+    const revision = selectionRevision.current;
     const result = (await request({ kind: "createRecipe", id, name, draft })) as { id: string };
-    setSelected({ id: result.id, name: name.trim() });
+    // Returning to “New generation recipe” opens a different draft.
+    if (revision === selectionRevision.current) setSelected({ id: result.id, name: name.trim() });
     records.reload();
   }
 
@@ -80,9 +83,10 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
           className="ui-select"
           aria-label={t("Choose generation recipe")}
           value={selected?.id ?? ""}
-          onChange={(event) =>
-            setSelected(options.find((entry) => entry.id === event.target.value))
-          }
+          onChange={(event) => {
+            selectionRevision.current += 1;
+            setSelected(options.find((entry) => entry.id === event.target.value));
+          }}
         >
           <option value="">{t("New generation recipe")}</option>
           {options.map((recipe) => (
