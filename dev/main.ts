@@ -4,6 +4,7 @@ import type { Invoke } from "../src/AssetLibrary";
 import type { OutfitInput } from "../src/outfit-types";
 import { memory, native, type LibraryRequest } from "./library";
 import { chooseImages, examples, thumbnail } from "./previews";
+import { contactSheet, type ContactRequest } from "./contactSheet";
 
 const persistent = import.meta.env.MODE === "native";
 const library = persistent ? native : memory();
@@ -22,8 +23,10 @@ const workspaceId = "dev-visual-assets";
 const settings = { baseUrl:"", model:"Offline preview", requiresKey:false, size:"1024x1024", quality:"auto" };
 const invoke: Invoke = async (command, args) => {
   if (command !== "visual_assets_control" || args.workspaceId !== workspaceId) throw Error("invalid_scope");
-  const request = args.request as Exclude<LibraryRequest, {kind:"addPreview"}> | {kind:"import"|"importBatch"} |
+  const request = args.request as Exclude<LibraryRequest, {kind:"addPreview"}> | ContactRequest | {kind:"import"|"importBatch"} |
     {kind:"creation"; action:{kind:string;input:OutfitInput}};
+  if (request.kind === "contactSheet") return contactSheet(library, request, zh);
+  if (request.kind === "list") return { ...await library(request) as object, contactSheetAvailable: true };
   if (request.kind === "creation") {
     const {action} = request;
     const {libraryId} = await library({kind:"list",after:0}) as {libraryId:string};

@@ -474,7 +474,7 @@ export function AssetLibrary({
         </p>
       )}
       <ContactSheet key={JSON.stringify(["contact-sheet", workspaceId, library?.id])} invoke={invoke} workspaceId={workspaceId}
-        libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
+        isolated={isolated} libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
       <div className="visual-assets-grid" ref={grid}>
         {listing?.page.assets.map((asset) => (
           <figure className="ui-card visual-assets-tile" key={asset.id}>
