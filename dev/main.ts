@@ -3,15 +3,18 @@ import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
 import type { OutfitInput } from "../src/outfit-types";
 import { memory, native, type LibraryRequest } from "./library";
+import { duplicateDemo } from "./duplicateDemo";
 import { chooseImages, examples, thumbnail } from "./previews";
 
 const persistent = import.meta.env.MODE === "native";
-const library = persistent ? native : memory();
-const zh = new URLSearchParams(location.search).get("lang") !== "en";
+const params = new URLSearchParams(location.search);
+const library = persistent ? native : params.get("demo") === "duplicates" ? duplicateDemo(memory()) : memory();
+const zh = params.get("lang") !== "en";
 setLocale(zh ? "zh-CN" : "en");
 document.documentElement.lang = zh ? "zh-CN" : "en";
 const language = document.querySelector<HTMLAnchorElement>("#language")!;
-language.href = zh ? "?lang=en" : "?lang=zh-CN";
+params.set("lang", zh ? "en" : "zh-CN");
+language.href = "?" + params;
 language.textContent = zh ? "English" : "简体中文";
 document.querySelector("#mode")!.textContent = [
   persistent ? "Rust · SQLite" : zh ? "内存模式" : "Memory",

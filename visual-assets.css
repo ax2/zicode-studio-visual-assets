@@ -148,6 +148,21 @@
 }
 .visual-assets-query input[type="search"]:first-child {flex-grow: 2;}
 
+.asset-copy-review > p {margin-block-end: var(--space-2);}
+.asset-copy-filter {
+  margin-block: var(--space-3) var(--space-2);
+}
+.asset-copy-filter input[type="search"] {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+.asset-copy-filter .ui-select {
+  inline-size: auto;
+  min-inline-size: 0;
+}
+.asset-copy-list .ui-badge {
+  color: var(--accent-text);
+}
 .asset-copy-review > details {
   margin-block-start: var(--space-2);
   padding-block: var(--space-2);
