@@ -21,7 +21,8 @@ import {
   type CollectionEdit,
   CollectionToolbar,
 } from "./Collections";
-import { type ImportItem, ImportResults } from "./ImportResults";
+import { ImportResults } from "./ImportResults";
+import { useLibraryImports } from "./useLibraryImports";
 import { ReferenceRelink } from "./ReferenceRelink";
 import { ReferenceSource, referenceMessage } from "./ReferenceSource";
 
@@ -73,7 +74,7 @@ export function AssetLibrary({
   const [cursors, setCursors] = useState([0]);
   const [refresh, setRefresh] = useState(0);
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -84,7 +85,6 @@ export function AssetLibrary({
   const pendingSearch = searchInput.trim() !== query || tagInput.trim() !== tag;
   const [collectionId, setCollectionId] = useState("");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
-  const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
   const [previews, setPreviews] = useState<Record<number, { url: string; message: string }>>({});
   const [openedArchive, setOpenedArchive] = useState<GenerationArchiveLink>();
   const archiveTrigger = useRef<HTMLButtonElement>(null);
@@ -108,6 +108,10 @@ export function AssetLibrary({
     setCursors([0]);
     setRefresh((value) => value + 1);
   }, []);
+  const { importing, receipt, importImages } = useLibraryImports(
+    invoke, workspaceId, library?.id, reloadLibrary, setError,
+  );
+  const busy = loading || importing;
   const refreshLibrary = useCallback(() => setRefresh((value) => value + 1), []);
 
   function applyFilters(nextTag = tagInput) {
@@ -131,7 +135,7 @@ export function AssetLibrary({
   useEffect(() => {
     let current = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    setBusy(true);
+    setLoading(true);
     setError("");
     setListing(null);
     setPreviews({});
@@ -160,7 +164,7 @@ export function AssetLibrary({
           contactSheetAvailable: Boolean(result.contactSheetAvailable),
           charactersAvailable: Boolean(result.charactersAvailable),
         });
-        setBusy(false);
+        setLoading(false);
         // One preview at a time keeps browser interaction ahead of prefetching.
         for (const asset of result.page.assets) {
           if (!current) return;
@@ -203,7 +207,7 @@ export function AssetLibrary({
                   : "The visual library could not be loaded. Retry in the local default workspace.",
             ),
           );
-          setBusy(false);
+          setLoading(false);
         }
       }
     }
@@ -228,49 +232,9 @@ export function AssetLibrary({
     }
   }
 
-  async function importImages(kind: "importBatch" | "importReferences") {
-    setBusy(true);
-    setError("");
-    setImportItems(null);
-    try {
-      const result = (await invoke("visual_assets_control", {
-        workspaceId,
-        request: { kind },
-      })) as { items?: ImportItem[] };
-      if (result.items) {
-        setImportItems(result.items);
-        if (
-          result.items.some((item) => item.status === "imported" || item.status === "unconfirmed")
-        ) {
-          reloadLibrary();
-        }
-      }
-    } catch (reason) {
-      const code = String(reason);
-      if (code.includes("visual_assets_batch_limit")) {
-        setError(t("Select up to 16 images at a time."));
-      } else if (code.includes("visual_assets_busy")) {
-        setError(
-          t("The visual library is busy. Wait for the current task to finish, then refresh."),
-        );
-      } else {
-        setError(
-          t(
-            referenceMessage(
-              reason,
-              "Image import failed. Use a static PNG, JPEG or WebP within 24 MiB and 4096 pixels per side.",
-            ),
-          ),
-        );
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function reconnectSource(assetId: number) {
     if (!listing) return;
-    setBusy(true);
+    setLoading(true);
     setError("");
     try {
       const result = (await invoke("visual_assets_control", {
@@ -286,7 +250,7 @@ export function AssetLibrary({
     } catch (reason) {
       setError(t(referenceMessage(reason, "Could not reconnect the source image.")));
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }
 
@@ -478,7 +442,7 @@ export function AssetLibrary({
         <p role="status">{t("The saved image belongs to a different visual library.")}</p>
       )}
       {error && <p role="alert">{error}</p>}
-      {importItems && <ImportResults items={importItems} />}
+      {receipt && <ImportResults {...receipt} />}
       {busy && <p role="status">{t("Loading...")}</p>}
       {listing?.page.assets.length === 0 && (
         <p>
