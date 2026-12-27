@@ -674,6 +674,8 @@ export default {
   "The source image could not be opened.": "无法打开来源图片。",
   "Could not reconnect the source image.": "无法重新连接来源图片。",
   "Search image filenames": "搜索图片文件名",
+  "Filename": "图片文件名",
+  "Tag": "标签",
   "Filter by tag": "按标签筛选",
   "Results still show the previous search. Search again to apply your changes.": "当前仍显示上次的结果，请重新搜索以应用更改。",
   "Restore search terms": "还原搜索条件",

@@ -313,7 +313,7 @@ export function AssetLibrary({
           type="search"
           className="ui-input"
           aria-label={t("Search image filenames")}
-          placeholder={t("Search image filenames")}
+          placeholder={t("Filename")}
           ref={searchField}
           value={searchInput}
           maxLength={64}
@@ -323,7 +323,7 @@ export function AssetLibrary({
           type="search"
           className="ui-input"
           aria-label={t("Filter by tag")}
-          placeholder={t("Filter by tag")}
+          placeholder={t("Tag")}
           value={tagInput}
           maxLength={64}
           onChange={(event) => setTagInput(event.target.value)}
