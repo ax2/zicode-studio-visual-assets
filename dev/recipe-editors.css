@@ -1,0 +1,17 @@
+.demo-recipes h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-2xl);
+}
+.demo-recipes h2 {
+  margin-block-end: var(--space-2);
+}
+.demo-recipe-editors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-8) * 14)), 1fr));
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.demo-recipe-editors > section {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
