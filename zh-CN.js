@@ -799,6 +799,7 @@ export default {
   "No filenames match this search.": "没有匹配的文件名。",
   "Select up to 16 images at a time.": "每次最多选择 16 张图片。",
   "Image import results": "图片导入结果",
+  "Previous import results": "上一次导入结果",
   "Filter import results": "筛选导入结果",
   "All import notices": "全部提示",
   "Import failed": "导入失败",

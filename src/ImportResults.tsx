@@ -35,7 +35,7 @@ function describe(item: ImportItem) {
   );
 }
 
-export function ImportResults({ items }: { items: ImportItem[] }) {
+export function ImportResults({ items, previous = false }: { items: ImportItem[]; previous?: boolean }) {
   const [choice, setChoice] = useState<{ batch: ImportItem[]; filter: Filter }>();
   // Some receipts count from zero. Check the whole batch before narrowing the list.
   const offset = items.some((item) => item.position === 0) ? 1 : 0;
@@ -59,6 +59,7 @@ export function ImportResults({ items }: { items: ImportItem[] }) {
     .replace("{total}", String(items.length));
   return (
     <section className="visual-import-results" aria-label={t("Image import results")}>
+      {previous && <strong>{t("Previous import results")}</strong>}
       <p role="status">{summary}</p>
       {counts.notices > 0 && (
         <>
