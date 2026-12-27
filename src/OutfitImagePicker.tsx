@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { OutfitImagePreview } from "./OutfitImagePreview";
+import { PickerSearch, type PickerPage } from "./PickerSearch";
 import type { Invoke } from "./VisualAssetsApp";
 
 export { OutfitImagePreview } from "./OutfitImagePreview";
@@ -27,10 +28,15 @@ export function OutfitImagePicker({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const [page, setPage] = useState<{ assets: Image[]; next: number | null }>();
+  const [page, setPage] = useState<PickerPage>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [query, setQuery] = useState("");
+  const opener = useRef<HTMLButtonElement>(null);
+  function close(image?: Image) {
+    setPage(undefined);
+    opener.current?.focus();
+    if (image) onSelect(image);
+  }
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -38,18 +44,21 @@ export function OutfitImagePicker({
       active.current = false;
     };
   }, []);
-  async function list(after = 0) {
+  async function list(query = "", cursors = [0]) {
     if (disabled || busy) return;
     setBusy(true);
     onBusyChange(true);
     setError(false);
     try {
+      const after = cursors[cursors.length - 1];
       const value = (await request({ kind: "list", query: query || undefined, after })) as {
-        page: NonNullable<typeof page>;
+        libraryId: string; page: NonNullable<PickerPage["results"]>;
       };
-      if (active.current) setPage(value.page);
+      if (value.libraryId !== libraryId || (value.page.next !== null && value.page.next <= after))
+        throw Error("invalid_library_page");
+      if (active.current) setPage({ query, cursors, results: value.page });
     } catch {
-      if (active.current) setError(true);
+      if (active.current) setPage({ query, cursors });
     } finally {
       if (active.current) {
         setBusy(false);
@@ -69,6 +78,7 @@ export function OutfitImagePicker({
         page: { assets: Image[] };
       };
       if (!active.current) return;
+      setPage(undefined);
       onSelect(
         found.page.assets.find((image) => image.id === value.assetId) ?? {
           id: value.assetId,
@@ -85,13 +95,14 @@ export function OutfitImagePicker({
     }
   }
   return (
-    <fieldset className="ui-card" disabled={disabled || busy}>
+    <fieldset className="ui-card visual-image-picker" disabled={disabled || busy}>
       <legend>{t(title)}</legend>
       <p>{t("Choosing a new image stores a local copy. Nothing is uploaded yet.")}</p>
       <button type="button" className="ui-button" onClick={() => void choose()}>
         {t("Choose new image")} · {t(title)}
       </button>
-      <button type="button" className="ui-button" onClick={() => void list()}>
+      <button type="button" className="ui-button" aria-expanded={!!page} ref={opener}
+        onClick={() => page ? close() : void list()}>
         {t("Choose from library")} · {t(title)}
       </button>
       {optional && selected && (
@@ -101,7 +112,7 @@ export function OutfitImagePicker({
       )}
       {selected && (
         <>
-          <p>{selected.name}</p>
+          <p><bdi translate="no">{selected.name}</bdi> · #{selected.id}</p>
           <OutfitImagePreview
             request={request}
             libraryId={libraryId}
@@ -110,41 +121,7 @@ export function OutfitImagePicker({
           />
         </>
       )}
-      {page && (
-        <div>
-          <label>
-            {t("Search image filenames")}
-            <input
-              className="ui-input"
-              value={query}
-              maxLength={64}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button type="button" className="ui-button" onClick={() => void list()}>
-            {t("Search")}
-          </button>
-          {page.assets.map((image) => (
-            <button
-              type="button"
-              className="ui-button"
-              key={image.id}
-              onClick={() => {
-                onSelect(image);
-                setPage(undefined);
-              }}
-            >
-              {image.name}
-            </button>
-          ))}
-          {!page.assets.length && <p>{t("No filenames match this search.")}</p>}
-          {page.next != null && (
-            <button type="button" className="ui-button" onClick={() => void list(page.next ?? 0)}>
-              {t("Next page")}
-            </button>
-          )}
-        </div>
-      )}
+      {page && <PickerSearch page={page} list={list} close={close} />}
       {error && <p role="alert">{t("Could not select this image. Retry the selection.")}</p>}
     </fieldset>
   );
