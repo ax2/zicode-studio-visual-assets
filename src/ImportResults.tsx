@@ -64,7 +64,7 @@ export function ImportResults({ items, previous = false }: { items: ImportItem[]
       {counts.notices > 0 && (
         <>
           {filters.length > 1 && (
-            <div className="ui-toolbar" role="group" aria-label={t("Filter import results")}>
+            <fieldset className="ui-toolbar" aria-label={t("Filter import results")}>
               {filters.map((key) => (
                 <button
                   key={key}
@@ -76,7 +76,7 @@ export function ImportResults({ items, previous = false }: { items: ImportItem[]
                   {t(labels[key])} ({counts[key]})
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
           <ul>
             {visible.map(({ item, kind }) => (

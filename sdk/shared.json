@@ -1,4 +1,7 @@
 {
+  "Close preview": "关闭预览",
+  "Tag": "标签",
+  "Import failed": "导入失败",
   "Current manual settings": "当前手动配置",
   "Provider default": "供应商默认值",
   "Use registered model capabilities": "使用已登记的模型能力",

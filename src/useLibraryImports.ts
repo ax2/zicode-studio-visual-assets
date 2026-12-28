@@ -18,43 +18,43 @@ function importError(reason: unknown) {
 
 export function useLibraryImports(
   invoke: Invoke,
-  workspaceId: string,
-  libraryId: string | undefined,
+  gallery: { workspaceId: string; libraryId: string | undefined },
   reloadLibrary: () => void,
   setError: (message: string) => void,
 ) {
   const [receipt, setReceipt] = useState<{ items: ImportItem[]; previous: boolean }>();
   const [importing, setImporting] = useState(false);
-  const pending = useRef<object | undefined>(undefined);
+  const owner = useRef<{ gallery: typeof gallery; pending: boolean } | null>(null);
 
   useLayoutEffect(() => {
+    owner.current = { gallery, pending: false };
     setReceipt(undefined);
     setImporting(false);
-    return () => { pending.current = undefined; };
-  }, [workspaceId, libraryId]);
+    return () => { owner.current = null; };
+  }, [gallery]);
 
   async function importImages(kind: "importBatch" | "importReferences") {
-    if (pending.current) return;
-    const attempt = {};
-    pending.current = attempt;
+    const attempt = owner.current;
+    if (attempt?.gallery !== gallery || attempt.pending) return;
+    attempt.pending = true;
     setImporting(true);
     setError("");
     // Keep the same items and active filter until a new batch has actual outcomes.
     setReceipt(last => last && { ...last, previous: true });
     try {
       const { items } = await invoke("visual_assets_control", {
-        workspaceId, request: { kind },
+        workspaceId: gallery.workspaceId, request: { kind },
       }) as { items?: ImportItem[] };
-      if (pending.current !== attempt || !items?.length) return;
+      if (owner.current !== attempt || !items?.length) return;
       setReceipt({ items, previous: false });
       if (items.some(item => item.status === "imported" || item.status === "unconfirmed")) {
         reloadLibrary();
       }
     } catch (reason) {
-      if (pending.current === attempt) setError(importError(reason));
+      if (owner.current === attempt) setError(importError(reason));
     } finally {
-      if (pending.current === attempt) {
-        pending.current = undefined;
+      if (owner.current === attempt) {
+        attempt.pending = false;
         setImporting(false);
       }
     }
