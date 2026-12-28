@@ -196,6 +196,25 @@
   min-inline-size: 0;
 }
 .visual-assets-query input[type="search"]:first-child {flex-grow: 2;}
+.visual-assets-pending-search {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--bg-solid);
+  border-radius: var(--radius);
+}
+.visual-assets-pending-search [role="status"] {
+  flex: 1 1 24rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.visual-assets-pending-search [role="status"] .ui-toolbar {
+  margin-block-start: var(--space-1);
+  color: var(--text-muted);
+}
+.visual-assets-pending-search bdi {
+  color: var(--text);
+  font-weight: 600;
+}
 
 .asset-copy-review > details {
   margin-block-start: var(--space-2);

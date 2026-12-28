@@ -10,23 +10,26 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", {
 const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Tags separated by commas" });
 const edit = (name: string) => fireEvent.click(button("Edit tags for " + name));
 
-async function gallery() {
+async function gallery(isolated = true) {
   const ridge = { id: 1, name: "Ridge", digest: "same", tags: ["old"] };
   const cove = { id: 2, name: "Cove", digest: "same", tags: [] as string[] };
   const data = { libraryId: "first", ridge, cove };
   const save = vi.fn(async (id: number, _previous: string[], tags: string[]) => {
     (id === 1 ? ridge : cove).tags = [...tags];
   });
+  const reads: string[] = [];
   const invoke: Invoke = async (_cmd, args) => {
     const r = args.request as { kind: string; assetId: number; previous: string[]; tags: string[]; query?: string };
     if (r.kind === "setTags") return save(r.assetId, r.previous, r.tags);
+    if (r.kind === "backupStatus") return { job: null };
     if (r.kind !== "list") throw Error("no_preview");
+    reads.push(String(args.workspaceId));
     // A real SQLite request crosses an event-loop boundary.
     await new Promise(resolve => setTimeout(resolve, 0));
     const assets = [ridge, cove].filter(a => a.name.includes(r.query ?? ""));
     return structuredClone({ libraryId: data.libraryId, page: { assets, next: null } });
   };
-  const app = (workspaceId: string) => <AssetLibrary isolated workspaceId={workspaceId} invoke={invoke} />;
+  const app = (workspaceId: string) => <AssetLibrary isolated={isolated} workspaceId={workspaceId} invoke={invoke} />;
   const view = render(app("workspace"));
   await screen.findByText("Ridge");
   edit("Ridge");
@@ -38,8 +41,51 @@ async function gallery() {
     fireEvent.click(button("Search"));
     await screen.findByText("Cove");
   }
-  return { data, save, query, filter, switchWorkspace: () => view.rerender(app("other")) };
+  return { data, save, reads, query, filter, switchWorkspace: () => view.rerender(app("other")) };
 }
+
+it.each([true, false])("keeps editing another image during a tag readback (isolated %s)", async isolated => {
+  const { data, save, reads } = await gallery(isolated);
+  let finish!: () => void;
+  save.mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    data.cove.tags = ["coast"];
+  });
+  edit("Cove");
+  const second = within(screen.getByText("Cove").closest("figure")!);
+  fireEvent.change(second.getByRole("textbox"), { target: { value: "coast" } });
+  fireEvent.click(second.getByRole("button", { name: "Save tags" }));
+  const first = within(screen.getByText("Ridge").closest("figure")!);
+  const editor = first.getByRole<HTMLTextAreaElement>("textbox");
+  editor.focus();
+  editor.setSelectionRange(2, 4, "backward");
+  fireEvent.compositionStart(editor);
+  await act(async () => finish());
+  await screen.findByRole("button", { name: "coast" });
+  expect(reads).toEqual(["workspace", "workspace"]);
+  expect(document.activeElement === editor).toBe(true);
+  expect([editor.selectionStart, editor.selectionEnd, editor.selectionDirection]).toEqual([2, 4, "backward"]);
+  expect(screen.getByText("Finish typing to review tag changes.")).toBeTruthy();
+  fireEvent.keyDown(editor, { key: "Enter", isComposing: true });
+  fireEvent.compositionEnd(editor);
+  expect(field().value).toBe(original);
+  expect(save).toHaveBeenCalledExactlyOnceWith(2, [], ["coast"]);
+});
+
+it("does not refresh a new workspace when an old save finishes", async () => {
+  const { save, reads, switchWorkspace } = await gallery();
+  let finish!: () => void;
+  save.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  fireEvent.click(button("Save tags"));
+  switchWorkspace();
+  await screen.findByRole("button", { name: "Edit tags for Ridge" });
+  edit("Ridge");
+  fireEvent.change(field(), { target: { value: "new draft" } });
+  await act(async () => finish());
+  expect(reads).toEqual(["workspace", "other"]);
+  expect(field().value).toBe("new draft");
+  expect(document.activeElement === field()).toBe(true);
+});
 
 it("keeps the other image's exact draft after a delayed refresh without taking focus", async () => {
   const { save } = await gallery();
