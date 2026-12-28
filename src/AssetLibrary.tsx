@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { ContactSheet, SheetChoice } from "./ContactSheet";
 import { SemanticSearch } from "./SemanticSearch";
@@ -63,7 +63,6 @@ export function AssetLibrary({
   atlasSource?: SavedAtlasSource;
   isolated?: boolean;
 }) {
-  const [listing, setListing] = useState<Listing | null>(null);
   const [loadedLibrary, setLoadedLibrary] = useState<{
     workspaceId: string;
     id: string;
@@ -75,7 +74,8 @@ export function AssetLibrary({
   const [pageRefresh, setRefresh] = useState(0);
   const [tagRevision, setTagRevision] = useState(0);
   const refresh = pageRefresh + tagRevision;
-  const tagScope = useRef({});
+  const gallery = useMemo(() => ({ workspaceId, libraryId: library?.id }), [workspaceId, library?.id]);
+  const tagScope = useRef<typeof gallery | null>(null);
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
   const [loading, setLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -107,12 +107,19 @@ export function AssetLibrary({
   const grid = useRef<HTMLDivElement>(null);
   const editFocus = useRef<{ workspaceId: string; libraryId: string; assetId: number } | null>(null);
   const after = cursors[cursors.length - 1];
+  // Tag readbacks keep this page's tiles mounted. A different request must
+  // never display a previous page, including when an earlier filter returns.
+  const page = useMemo(() => ({
+    invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh,
+  }), [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh]);
+  const [loadedPage, setLoadedPage] = useState<{ page: typeof page; data: Listing } | null>(null);
+  const listing = loadedPage?.page === page ? loadedPage.data : null;
   const reloadLibrary = useCallback(() => {
     setCursors([0]);
     setRefresh((value) => value + 1);
   }, []);
   const { importing, receipt, importImages } = useLibraryImports(
-    invoke, workspaceId, library?.id, reloadLibrary, setError,
+    invoke, gallery, reloadLibrary, setError,
   );
   const busy = loading || importing;
   const refreshLibrary = useCallback(() => setRefresh((value) => value + 1), []);
@@ -135,16 +142,14 @@ export function AssetLibrary({
   }, [backupBusy, busy, listing, workspaceId]);
 
   // A pending save may outlive its tile, but it must not refresh a different gallery.
-  useLayoutEffect(() => () => { tagScope.current = {}; }, [workspaceId, library?.id]);
-
-  // A tag readback alone keeps the same tiles mounted so another editor can
-  // retain its selection and IME session. A different page clears them first.
   useLayoutEffect(() => {
-    setListing(null);
-  }, [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh]);
+    tagScope.current = gallery;
+    return () => { tagScope.current = null; };
+  }, [gallery]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh explicitly reloads the current page after import or retry.
   useEffect(() => {
+    const { invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly } = page;
     let current = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
@@ -168,7 +173,7 @@ export function AssetLibrary({
           setCursors([0]);
           return;
         }
-        setListing(result);
+        setLoadedPage({ page, data: result });
         setLoadedLibrary({
           workspaceId,
           id: result.libraryId,
@@ -209,7 +214,7 @@ export function AssetLibrary({
             retryTimer = setTimeout(() => void load(attempt + 1), delay);
             return;
           }
-          setListing(null);
+          setLoadedPage(null);
           setError(
             t(
               String(reason).includes("visual_assets_invalid_tags")
@@ -228,7 +233,7 @@ export function AssetLibrary({
       current = false;
       clearTimeout(retryTimer);
     };
-  }, [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, refresh]);
+  }, [page, refresh]);
 
   async function changeCollection(edit: CollectionEdit) {
     if (!listing) return;
@@ -537,7 +542,6 @@ export function AssetLibrary({
               tags={asset.tags ?? []}
               disabled={busy || backupBusy}
               onSave={async (previous, tags) => {
-                const scope = tagScope.current;
                 await invoke("visual_assets_control", {
                   workspaceId,
                   request: {
@@ -548,7 +552,7 @@ export function AssetLibrary({
                     tags,
                   },
                 });
-                if (scope === tagScope.current) setTagRevision(value => value + 1);
+                if (gallery === tagScope.current) setTagRevision(value => value + 1);
               }}
               onSaved={(restoreEditFocus) => {
                 if (restoreEditFocus) {
