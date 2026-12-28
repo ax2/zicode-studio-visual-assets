@@ -1,8 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { t } from "@zicode/studio-sdk";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { isImeComposing, t } from "@zicode/studio-sdk";
+import { AssetTagPreview, previewTagChanges } from "./AssetTagPreview";
+import { useTagDraft, type TagDraft } from "./TagDrafts";
 
 interface Props {
   assetId: number;
+  digest?: string;
   name: string;
   tags: string[];
   disabled: boolean;
@@ -11,17 +14,20 @@ interface Props {
   onFilter: (tag: string) => void;
 }
 
-export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFilter }: Props) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+export function AssetTags({ assetId, digest, name, tags, disabled, onSave, onSaved, onFilter }: Props) {
+  const [draft, setDraft] = useTagDraft(assetId, digest);
+  const [composing, setComposing] = useState(false);
+  const previewId = useId();
+  const { saving = false, error } = draft ?? {};
+  const focusOnOpen = useRef(false);
+  const input = useRef<HTMLTextAreaElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const editing = draft !== null;
 
   useLayoutEffect(() => {
-    if (editing) input.current?.focus();
+    if (editing && focusOnOpen.current) input.current?.focus();
+    focusOnOpen.current = false;
   }, [editing]);
 
   useLayoutEffect(() => {
@@ -40,27 +46,22 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
 
   function cancelEdit() {
     restoreFocus.current = editorOwnsFocus();
+    setComposing(false);
     setDraft(null);
   }
 
-  async function save(value: string) {
-    setSaving(true);
-    setError("");
+  async function save(current: TagDraft, next: string[]) {
+    setDraft({ ...current, saving: true, error: "" });
     try {
-      await onSave(
-        tags,
-        value
-          .split(/[,，]/)
-          .map((part) => part.trim())
-          .filter(Boolean),
-      );
+      await onSave(current.previous, next);
       const restoreEditFocus = editorOwnsFocus();
       setDraft(null);
       onSaved(restoreEditFocus);
     } catch (reason) {
       const code = String(reason);
-      setError(
-        t(
+      setDraft({
+        ...current,
+        error: t(
           code.includes("visual_assets_tags_changed") ||
             code.includes("visual_assets_library_changed")
             ? "Tags changed elsewhere. Refresh before editing again."
@@ -68,9 +69,7 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
               ? "Use up to 16 tags, each at most 32 characters."
               : "Could not save tags. Try again.",
         ),
-      );
-    } finally {
-      setSaving(false);
+      });
     }
   }
   if (draft === null) {
@@ -95,8 +94,8 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
           disabled={disabled}
           aria-label={t("Edit tags for {name}").replace("{name}", () => name)}
           onClick={() => {
-            setError("");
-            setDraft(tags.join(", "));
+            focusOnOpen.current = true;
+            setDraft({ previous: [...tags], text: tags.join(", ") });
           }}
         >
           {t("Edit tags")}
@@ -104,35 +103,48 @@ export function AssetTags({ assetId, name, tags, disabled, onSave, onSaved, onFi
       </div>
     );
   }
+  const preview = previewTagChanges(draft.previous, draft.text);
+  const blocked = disabled || saving || composing || preview.invalid;
   return (
     <form
-      className="ui-toolbar"
+      className="visual-asset-tag-editor"
       onSubmit={(event) => {
         event.preventDefault();
-        void save(draft);
+        if (!blocked) void save(draft, preview.next);
       }}
     >
-      <input
+      <textarea
         ref={input}
-        className="ui-input"
+        className="ui-textarea"
+        rows={2}
         aria-label={t("Tags separated by commas")}
         placeholder={t("Tags separated by commas")}
-        value={draft}
+        aria-describedby={previewId}
+        aria-invalid={!composing && preview.invalid}
+        value={draft.text}
         maxLength={16 * (32 * 2 + 2)}
         disabled={saving}
-        onChange={(event) => setDraft(event.target.value)}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || isImeComposing(event.nativeEvent, composing)) return;
+          if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          if (!event.repeat && !blocked) event.currentTarget.form?.requestSubmit();
+        }}
+        onChange={(event) => setDraft({ ...draft, text: event.target.value })}
       />
-      <button type="submit" className="ui-button ui-button--sm" disabled={disabled || saving}>
-        {t("Save tags")}
-      </button>
-      <button
-        type="button"
-        className="ui-button ui-button--sm"
-        disabled={saving}
-        onClick={cancelEdit}
-      >
-        {t("Cancel")}
-      </button>
+      <div id={previewId} role="status" aria-atomic="true">
+        {composing ? t("Finish typing to review tag changes.") : <AssetTagPreview preview={preview} />}
+      </div>
+      <div className="ui-toolbar">
+        <button type="submit" className="ui-button ui-button--sm ui-button--primary" disabled={blocked}>
+          {t("Save tags")}
+        </button>
+        <button type="button" className="ui-button ui-button--sm" disabled={saving} onClick={cancelEdit}>
+          {t("Cancel")}
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </form>
   );

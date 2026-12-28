@@ -5,6 +5,9 @@ import { SemanticSearch } from "./SemanticSearch";
 import { VisionLabels, type VisionRecord } from "./VisionLabels";
 import { PreviewLabels } from "./PreviewLabels";
 import { AssetTags } from "./AssetTags";
+import { TagDrafts } from "./TagDrafts";
+import { GalleryPagination } from "./GalleryPagination";
+import { LibraryThumbnail } from "./LibraryThumbnail";
 import type { SavedAtlasSource } from "./AnimationPanel";
 import { DuplicateReview } from "./DuplicateReview";
 import { BackupPanel } from "./BackupPanel";
@@ -18,7 +21,8 @@ import {
   type CollectionEdit,
   CollectionToolbar,
 } from "./Collections";
-import { type ImportItem, ImportResults } from "./ImportResults";
+import { ImportResults } from "./ImportResults";
+import { useLibraryImports } from "./useLibraryImports";
 import { ReferenceRelink } from "./ReferenceRelink";
 import { ReferenceSource, referenceMessage } from "./ReferenceSource";
 
@@ -68,18 +72,22 @@ export function AssetLibrary({
   } | null>(null);
   const library = loadedLibrary?.workspaceId === workspaceId ? loadedLibrary : null;
   const [cursors, setCursors] = useState([0]);
-  const [refresh, setRefresh] = useState(0);
+  const [pageRefresh, setRefresh] = useState(0);
+  const [tagRevision, setTagRevision] = useState(0);
+  const refresh = pageRefresh + tagRevision;
+  const tagScope = useRef({});
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [tag, setTag] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
+  const pendingSearch = searchInput.trim() !== query || tagInput.trim() !== tag;
   const [collectionId, setCollectionId] = useState("");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
-  const [importItems, setImportItems] = useState<ImportItem[] | null>(null);
   const [previews, setPreviews] = useState<Record<number, { url: string; message: string }>>({});
   const [openedArchive, setOpenedArchive] = useState<GenerationArchiveLink>();
   const archiveTrigger = useRef<HTMLButtonElement>(null);
@@ -103,6 +111,10 @@ export function AssetLibrary({
     setCursors([0]);
     setRefresh((value) => value + 1);
   }, []);
+  const { importing, receipt, importImages } = useLibraryImports(
+    invoke, workspaceId, library?.id, reloadLibrary, setError,
+  );
+  const busy = loading || importing;
   const refreshLibrary = useCallback(() => setRefresh((value) => value + 1), []);
 
   function applyFilters(nextTag = tagInput) {
@@ -122,13 +134,21 @@ export function AssetLibrary({
     }
   }, [backupBusy, busy, listing, workspaceId]);
 
+  // A pending save may outlive its tile, but it must not refresh a different gallery.
+  useLayoutEffect(() => () => { tagScope.current = {}; }, [workspaceId, library?.id]);
+
+  // A tag readback alone keeps the same tiles mounted so another editor can
+  // retain its selection and IME session. A different page clears them first.
+  useLayoutEffect(() => {
+    setListing(null);
+  }, [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh explicitly reloads the current page after import or retry.
   useEffect(() => {
     let current = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    setBusy(true);
+    setLoading(true);
     setError("");
-    setListing(null);
     setPreviews({});
     const request = (value: Record<string, unknown>) =>
       invoke("visual_assets_control", { workspaceId, request: value });
@@ -155,7 +175,7 @@ export function AssetLibrary({
           contactSheetAvailable: Boolean(result.contactSheetAvailable),
           charactersAvailable: Boolean(result.charactersAvailable),
         });
-        setBusy(false);
+        setLoading(false);
         // One preview at a time keeps browser interaction ahead of prefetching.
         for (const asset of result.page.assets) {
           if (!current) return;
@@ -189,6 +209,7 @@ export function AssetLibrary({
             retryTimer = setTimeout(() => void load(attempt + 1), delay);
             return;
           }
+          setListing(null);
           setError(
             t(
               String(reason).includes("visual_assets_invalid_tags")
@@ -198,7 +219,7 @@ export function AssetLibrary({
                   : "The visual library could not be loaded. Retry in the local default workspace.",
             ),
           );
-          setBusy(false);
+          setLoading(false);
         }
       }
     }
@@ -223,49 +244,9 @@ export function AssetLibrary({
     }
   }
 
-  async function importImages(kind: "importBatch" | "importReferences") {
-    setBusy(true);
-    setError("");
-    setImportItems(null);
-    try {
-      const result = (await invoke("visual_assets_control", {
-        workspaceId,
-        request: { kind },
-      })) as { items?: ImportItem[] };
-      if (result.items) {
-        setImportItems(result.items);
-        if (
-          result.items.some((item) => item.status === "imported" || item.status === "unconfirmed")
-        ) {
-          reloadLibrary();
-        }
-      }
-    } catch (reason) {
-      const code = String(reason);
-      if (code.includes("visual_assets_batch_limit")) {
-        setError(t("Select up to 16 images at a time."));
-      } else if (code.includes("visual_assets_busy")) {
-        setError(
-          t("The visual library is busy. Wait for the current task to finish, then refresh."),
-        );
-      } else {
-        setError(
-          t(
-            referenceMessage(
-              reason,
-              "Image import failed. Use a static PNG, JPEG or WebP within 24 MiB and 4096 pixels per side.",
-            ),
-          ),
-        );
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function reconnectSource(assetId: number) {
     if (!listing) return;
-    setBusy(true);
+    setLoading(true);
     setError("");
     try {
       const result = (await invoke("visual_assets_control", {
@@ -281,7 +262,7 @@ export function AssetLibrary({
     } catch (reason) {
       setError(t(referenceMessage(reason, "Could not reconnect the source image.")));
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }
 
@@ -344,7 +325,8 @@ export function AssetLibrary({
           type="search"
           className="ui-input"
           aria-label={t("Search image filenames")}
-          placeholder={t("Search image filenames")}
+          placeholder={t("Filename")}
+          ref={searchField}
           value={searchInput}
           maxLength={64}
           onChange={(event) => setSearchInput(event.target.value)}
@@ -353,7 +335,7 @@ export function AssetLibrary({
           type="search"
           className="ui-input"
           aria-label={t("Filter by tag")}
-          placeholder={t("Filter by tag")}
+          placeholder={t("Tag")}
           value={tagInput}
           maxLength={64}
           onChange={(event) => setTagInput(event.target.value)}
@@ -388,6 +370,24 @@ export function AssetLibrary({
           {t("Clear search")}
         </button>
       </form>
+      {pendingSearch && listing && (
+        <div className="ui-toolbar visual-assets-pending-search">
+          <div role="status" aria-atomic="true">
+            <span>{t("Results still show the previous search. Search again to apply your changes.")}</span>
+            {(query || tag) && <div className="ui-toolbar">
+              {query && <span>{t("Filename")} · <bdi translate="no">{query}</bdi></span>}
+              {tag && <span>{t("Tag")} · <bdi translate="no">{tag}</bdi></span>}
+            </div>}
+          </div>
+          <button type="button" className="ui-button ui-button--sm" onClick={() => {
+            setSearchInput(query);
+            setTagInput(tag);
+            searchField.current?.focus();
+          }}>
+            {t("Restore search terms")}
+          </button>
+        </div>
+      )}
       <div className="visual-assets-toolstrip">
         {library && listing?.duplicateReviewAvailable && !backupBusy && (
           <DuplicateReview key={JSON.stringify([workspaceId, library.id, refresh])}
@@ -460,7 +460,7 @@ export function AssetLibrary({
         <p role="status">{t("The saved image belongs to a different visual library.")}</p>
       )}
       {error && <p role="alert">{error}</p>}
-      {importItems && <ImportResults items={importItems} />}
+      {receipt && <ImportResults {...receipt} />}
       {busy && <p role="status">{t("Loading...")}</p>}
       {listing?.page.assets.length === 0 && (
         <p>
@@ -476,13 +476,12 @@ export function AssetLibrary({
       <ContactSheet key={JSON.stringify(["contact-sheet", workspaceId, library?.id])} invoke={invoke} workspaceId={workspaceId}
         libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
       <div className="visual-assets-grid" ref={grid}>
+        <TagDrafts key={JSON.stringify([workspaceId, library?.id])}>
         {listing?.page.assets.map((asset) => (
-          <figure className="ui-card visual-assets-tile" key={asset.id}>
+          <figure className="ui-card visual-assets-tile" key={JSON.stringify([asset.id, asset.digest])}>
             <div className="visual-assets-tile-image">
             {previews[asset.id]?.url ? (
-              <img
-                src={previews[asset.id].url}
-                alt={asset.name}
+              <LibraryThumbnail asset={asset} page={listing.page.assets} previews={previews}
                 onError={() =>
                   setPreviews((previous) => ({
                     ...previous,
@@ -533,10 +532,12 @@ export function AssetLibrary({
             />
             <AssetTags
               assetId={asset.id}
+              digest={asset.digest}
               name={asset.name}
               tags={asset.tags ?? []}
               disabled={busy || backupBusy}
               onSave={async (previous, tags) => {
+                const scope = tagScope.current;
                 await invoke("visual_assets_control", {
                   workspaceId,
                   request: {
@@ -547,12 +548,12 @@ export function AssetLibrary({
                     tags,
                   },
                 });
+                if (scope === tagScope.current) setTagRevision(value => value + 1);
               }}
               onSaved={(restoreEditFocus) => {
                 if (restoreEditFocus) {
                   editFocus.current = { workspaceId, libraryId: listing.libraryId, assetId: asset.id };
                 }
-                refreshLibrary();
               }}
               onFilter={(selected) => {
                 setTagInput(selected);
@@ -571,30 +572,21 @@ export function AssetLibrary({
             </div>
           </figure>
         ))}
+        </TagDrafts>
       </div>
       </ContactSheet>
-      <nav className="ui-toolbar" aria-label={t("Pagination")}>
-        <button
-          type="button"
-          className="ui-button"
-          disabled={busy || cursors.length < 2}
-          onClick={() => setCursors((values) => values.slice(0, -1))}
-        >
-          {t("Previous")}
-        </button>
-        <span>{cursors.length}</span>
-        <button
-          type="button"
-          className="ui-button"
-          disabled={busy || listing?.page.next == null}
-          onClick={() => {
-            const next = listing?.page.next;
-            if (next != null) setCursors((values) => [...values, next]);
-          }}
-        >
-          {t("Next")}
-        </button>
-      </nav>
+      <GalleryPagination
+        page={cursors.length}
+        next={listing?.page.next}
+        disabled={busy || backupBusy}
+        pending={pendingSearch}
+        onPrevious={() => setCursors(values => values.slice(0, -1))}
+        onNext={next => setCursors(values => [...values, next])}
+        onSearch={() => {
+          applyFilters();
+          searchField.current?.focus();
+        }}
+      />
     </section>
   );
 }
