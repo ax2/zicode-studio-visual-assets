@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
 
@@ -32,6 +32,8 @@ async function start() {
   await screen.findByText("Import an image to start your visual library.");
   click("Import images");
   await screen.findByText("Imported 1 of 2 images.");
+  // The receipt can render before the import-triggered list reload re-enables actions.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Reference images" }).hasAttribute("disabled")).toBe(false));
   click("Imported without notices (1)");
   expect(read).toHaveBeenCalledTimes(2);
   return { read, pick, workspace: (id: string) => view.rerender(show(id)),
