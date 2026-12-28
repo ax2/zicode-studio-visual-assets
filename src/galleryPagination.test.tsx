@@ -56,7 +56,13 @@ it("restores both applied terms and the exact middle page without another read",
   expect(button("Previous").disabled).toBe(true);
   expect(button("Next").disabled).toBe(true);
   type(filename, "其他");
+  const previous = screen.getByRole("status");
+  expect(within(previous).getByText("样片")).toBeTruthy();
+  expect(within(previous).getByText("原稿")).toBeTruthy();
+  expect(previous.textContent).not.toContain("其他");
+  expect(previous.textContent).not.toContain("海岸");
   fireEvent.click(button("Restore search terms"));
+  expect(screen.queryByRole("status")).toBeNull();
   expect(tag.value).toBe("原稿");
   expect(filename.value).toBe("样片");
   expect(button("Previous").disabled).toBe(false);

@@ -72,7 +72,10 @@ export function AssetLibrary({
   } | null>(null);
   const library = loadedLibrary?.workspaceId === workspaceId ? loadedLibrary : null;
   const [cursors, setCursors] = useState([0]);
-  const [refresh, setRefresh] = useState(0);
+  const [pageRefresh, setRefresh] = useState(0);
+  const [tagRevision, setTagRevision] = useState(0);
+  const refresh = pageRefresh + tagRevision;
+  const tagScope = useRef({});
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
   const [loading, setLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -131,13 +134,21 @@ export function AssetLibrary({
     }
   }, [backupBusy, busy, listing, workspaceId]);
 
+  // A pending save may outlive its tile, but it must not refresh a different gallery.
+  useLayoutEffect(() => () => { tagScope.current = {}; }, [workspaceId, library?.id]);
+
+  // A tag readback alone keeps the same tiles mounted so another editor can
+  // retain its selection and IME session. A different page clears them first.
+  useLayoutEffect(() => {
+    setListing(null);
+  }, [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh explicitly reloads the current page after import or retry.
   useEffect(() => {
     let current = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     setError("");
-    setListing(null);
     setPreviews({});
     const request = (value: Record<string, unknown>) =>
       invoke("visual_assets_control", { workspaceId, request: value });
@@ -198,6 +209,7 @@ export function AssetLibrary({
             retryTimer = setTimeout(() => void load(attempt + 1), delay);
             return;
           }
+          setListing(null);
           setError(
             t(
               String(reason).includes("visual_assets_invalid_tags")
@@ -358,9 +370,15 @@ export function AssetLibrary({
           {t("Clear search")}
         </button>
       </form>
-      {pendingSearch && (
-        <div className="ui-toolbar">
-          <span role="status">{t("Results still show the previous search. Search again to apply your changes.")}</span>
+      {pendingSearch && listing && (
+        <div className="ui-toolbar visual-assets-pending-search">
+          <div role="status" aria-atomic="true">
+            <span>{t("Results still show the previous search. Search again to apply your changes.")}</span>
+            {(query || tag) && <div className="ui-toolbar">
+              {query && <span>{t("Filename")} · <bdi translate="no">{query}</bdi></span>}
+              {tag && <span>{t("Tag")} · <bdi translate="no">{tag}</bdi></span>}
+            </div>}
+          </div>
           <button type="button" className="ui-button ui-button--sm" onClick={() => {
             setSearchInput(query);
             setTagInput(tag);
@@ -460,7 +478,7 @@ export function AssetLibrary({
       <div className="visual-assets-grid" ref={grid}>
         <TagDrafts key={JSON.stringify([workspaceId, library?.id])}>
         {listing?.page.assets.map((asset) => (
-          <figure className="ui-card visual-assets-tile" key={asset.id}>
+          <figure className="ui-card visual-assets-tile" key={JSON.stringify([asset.id, asset.digest])}>
             <div className="visual-assets-tile-image">
             {previews[asset.id]?.url ? (
               <LibraryThumbnail asset={asset} page={listing.page.assets} previews={previews}
@@ -519,6 +537,7 @@ export function AssetLibrary({
               tags={asset.tags ?? []}
               disabled={busy || backupBusy}
               onSave={async (previous, tags) => {
+                const scope = tagScope.current;
                 await invoke("visual_assets_control", {
                   workspaceId,
                   request: {
@@ -529,12 +548,12 @@ export function AssetLibrary({
                     tags,
                   },
                 });
+                if (scope === tagScope.current) setTagRevision(value => value + 1);
               }}
               onSaved={(restoreEditFocus) => {
                 if (restoreEditFocus) {
                   editFocus.current = { workspaceId, libraryId: listing.libraryId, assetId: asset.id };
                 }
-                refreshLibrary();
               }}
               onFilter={(selected) => {
                 setTagInput(selected);
