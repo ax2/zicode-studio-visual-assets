@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { useAnimationReview } from "./useAnimationReview";
 import type { CharacterRequest } from "./useCharacterRecords";
@@ -18,35 +19,63 @@ type Review = {
   base64: string;
 };
 
-function readReview(response: unknown) {
-  const { token, review } = response as { token?: string; review?: Review };
-  if (!token || !review?.base64) throw new Error("Invalid generation output preview");
-  return { token, details: review };
-}
+type PreviewResponse = { token: string; review: Review; cancelled?: boolean };
 
 export function useComfyOutputReview(
   request: CharacterRequest,
   onArchived: (attemptId: string, entry: ArchivedOutput) => void,
 ) {
   const send = (review: Record<string, unknown>) => request({ kind: "output", review });
-  const review = useAnimationReview(
+  const cancel = (token: string) => send({ kind: "cancel", token });
+  const [imageState, setImageState] = useState<"loading" | "loaded" | "broken">("loading");
+  const review = useAnimationReview<Review>(
     {
       confirm: async (token, details) => {
-        const { archived } = (await send({ kind: "approve", token })) as {
+        const { archived, cancelled } = (await send({ kind: "approve", token })) as {
           archived: ArchivedOutput;
+          cancelled?: boolean;
         };
+        if (cancelled || archived?.filename !== details.filename || archived.sha256 !== details.sha256 ||
+          !Number.isSafeInteger(archived.assetId) || archived.assetId <= 0 ||
+          !Number.isSafeInteger(archived.revision) || archived.revision <= 0) {
+          throw Error("Unverified generation archive");
+        }
         onArchived(details.attemptId, archived);
       },
-      cancel: (token) => send({ kind: "cancel", token }),
+      cancel,
     },
-    readReview,
+    response => {
+      const { token, review } = response as PreviewResponse;
+      return { token, details: review };
+    },
     "Could not preview this generated image.",
     "Could not archive the image. Preview it again before approving.",
   );
   return {
-    ...review,
-    preview: (id: string, filename: string) =>
-      review.plan(() => send({ kind: "preview", id, filename })),
+    busy: review.busy,
+    review: review.review,
+    error: imageState === "broken" ? t("Could not preview this generated image.") : review.error,
+    loaded: imageState === "loaded",
+    onLoad: () => setImageState("loaded"),
+    onError: () => {
+      setImageState("broken");
+      void review.finish(false);
+    },
+    finish: (approve: boolean) => {
+      if (!approve || imageState === "loaded") return review.finish(approve);
+    },
+    preview: (id: string, filename: string) => review.plan(async () => {
+      setImageState("loading");
+      const result = await send({ kind: "preview", id, filename }) as PreviewResponse;
+      const { token, review: image } = result;
+      if (typeof token !== "string" || !token.trim()) throw Error("Missing output ticket");
+      if (result.cancelled || image?.attemptId !== id || image.filename !== filename ||
+        typeof image.base64 !== "string" || !image.base64 || typeof image.sha256 !== "string" || !image.sha256.trim()) {
+        await cancel(token);
+        throw Error("Invalid generation output preview");
+      }
+      return result;
+    }),
   };
 }
 
@@ -99,7 +128,8 @@ export function ComfyOutputs({
             )}
             {review?.filename === filename && (
               <div className="ui-card visual-assets-output-review">
-                <img alt={filename} src={`data:image/png;base64,${review.base64}`} />
+                <img alt={filename} src={`data:image/png;base64,${review.base64}`}
+                  onLoad={control.onLoad} onError={control.onError} />
                 <p>
                   SHA-256 · <code>{review.sha256}</code>
                 </p>
@@ -107,7 +137,7 @@ export function ComfyOutputs({
                   <button
                     type="button"
                     className="ui-button ui-button--primary"
-                    disabled={disabled || control.busy}
+                    disabled={disabled || control.busy || !control.loaded}
                     onClick={() => void control.finish(true)}
                   >
                     {t("Approve and archive image")}
