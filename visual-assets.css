@@ -35,6 +35,16 @@
 .visual-assets-backup-path {
   overflow-wrap: anywhere;
 }
+.visual-novel-changes {
+  margin-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.visual-novel-changes :is(del, ins) {
+  display: block;
+  white-space: pre-wrap;
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: var(--space-2);
+}
 .visual-assets-main .ui-toolbar {
   flex-wrap: wrap;
   gap: var(--space-2);

@@ -11,8 +11,8 @@ export type ReviewCheck = {
   baseChanged: boolean;
 };
 
-export function needsReview(check?: ReviewCheck) {
-  return Boolean(check && (!check.latest || check.chapterChanged || check.baseChanged));
+export function needsReview(check?: ReviewCheck | null) {
+  return check === null || Boolean(check && (!check.latest || check.chapterChanged || check.baseChanged));
 }
 
 export function NovelDraftReview({
@@ -25,7 +25,7 @@ export function NovelDraftReview({
   disabled,
   onSaved,
 }: {
-  check?: ReviewCheck;
+  check?: ReviewCheck | null;
   notebookId: string;
   facet: CharacterFacet;
   characterId: string;
@@ -36,14 +36,15 @@ export function NovelDraftReview({
 }) {
   const [chapter, setChapter] = useState<Chapter>();
   const [knownOutdated, setKnownOutdated] = useState(false);
-  const changed = Boolean(chapter && check &&
-    (!check.latest || chapter.id !== check.latest.id || chapter.revision !== check.latest.revision));
+  const changed = Boolean(chapter && check !== undefined &&
+    (!check?.latest || chapter.id !== check.latest.id || chapter.revision !== check.latest.revision));
   useEffect(() => {
     if (changed) setKnownOutdated(true);
   }, [changed]);
   const chapterOutdated = changed || knownOutdated;
   return (
     <>
+      {check === null && <p>{t("Check loaded chapters again before approving this draft.")}</p>}
       {check && (
         <p>
           {t(

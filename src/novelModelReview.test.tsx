@@ -142,11 +142,67 @@ it("pins author edits to their source when refreshed chapters yield identical su
   expect(request.mock.calls.map(([r]) => (r.action as { kind: string }).kind)).toEqual(["history", "history", "history"]);
 });
 
+it("compares whole graphemes, deletions and undo without sending the author's edits", async () => {
+  const original = "灯下👩‍🎨守桥。";
+  const request = vi.fn<CharacterRequest>(async () => ({
+    entries: [{ id: "job", plan, state: "ready", result: { text: original } }], next: null,
+  }));
+  render(<NovelModelHistory characterId="role" request={request} onSaved={vi.fn()} disabled={false} />);
+  fireEvent.click(screen.getByText("Saved model tasks"));
+  fireEvent.click(await screen.findByText(/Ready for review/));
+  const editor = screen.getByRole("textbox");
+  const change = (value: string) => fireEvent.change(editor, { target: { value } });
+  expect(screen.queryByText("Compare changes")).toBeNull();
+  change("灯下👩‍🚀守桥。");
+  const compare = screen.getByText("Compare changes");
+  fireEvent.click(compare);
+  const details = compare.parentElement!;
+  expect(details.querySelector("del")?.textContent).toBe("👩‍🎨");
+  expect(details.querySelector("ins")?.textContent).toBe("👩‍🚀");
+  change("灯下👩‍🎨 \n守桥。");
+  expect(details.querySelector("del")).toBeNull();
+  expect(details.querySelector("ins")?.textContent).toBe(" \n");
+  change("");
+  expect(details.querySelector("del")?.textContent).toBe(original);
+  expect(details.querySelector("ins")).toBeNull();
+  change(original);
+  expect(screen.queryByText("Compare changes")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a mismatched archive hidden and compares the verified retry with the saved text", async () => {
+  const request = vi.fn<CharacterRequest>()
+    .mockResolvedValueOnce({ source: { plan: { ...plan, evidence: { ...evidence, line: 8 } }, result: { text: "Unrelated" } } })
+    .mockResolvedValueOnce({ source: { plan, result: { text: "蓝衣" } } });
+  render(<ArchivedSuggestion id="restored" evidence={evidence} text="白衣" request={request} disabled={false} />);
+  fireEvent.click(screen.getByText("View archived model source"));
+  await screen.findByText("Could not read archived model source.");
+  expect(screen.queryByText("Unrelated")).toBeNull();
+  expect(screen.queryByText(plan.prompt)).toBeNull();
+  fireEvent.click(screen.getByText("View archived model source"));
+  fireEvent.click(await screen.findByText("Compare changes"));
+  expect(screen.getByText("蓝", { selector: "del" })).toBeTruthy();
+  expect(screen.getByText("白", { selector: "ins" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(request.mock.calls).toEqual(Array(2).fill([{ kind: "modelSource", id: "restored" }]));
+});
+
+it("keeps entire changed English words when the suggestion and edit share letters", async () => {
+  const request = vi.fn<CharacterRequest>(async () => ({
+    source: { plan, result: { text: "A blue coat" } },
+  }));
+  render(<ArchivedSuggestion id="draft" evidence={evidence} text="A blonde coat" request={request} disabled={false} />);
+  fireEvent.click(screen.getByText("View archived model source"));
+  fireEvent.click(await screen.findByText("Compare changes"));
+  expect(screen.getByText("blue", { selector: "del" })).toBeTruthy();
+  expect(screen.getByText("blonde", { selector: "ins" })).toBeTruthy();
+});
+
 it("reads archived evidence without a model job or chapter access", async () => {
   const request = vi.fn<CharacterRequest>(async () => ({
     source: { plan, result: { text: "Archived original" } },
   }));
-  render(<ArchivedSuggestion id="restored" request={request} disabled={false} />);
+  render(<ArchivedSuggestion id="restored" evidence={evidence} text="Archived edit" request={request} disabled={false} />);
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "View archived model source" }));
   await screen.findByText("Archived original");

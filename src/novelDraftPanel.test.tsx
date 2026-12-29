@@ -72,6 +72,53 @@ it("keeps a chapter conflict through another approval and an incomplete incremen
   ]);
 });
 
+it("locks a rejected draft through failed or mismatched checks until a valid recheck", async () => {
+  const evidence = {
+    workspaceId: "fixture", notebookId: "book", chapterId: "bridge", chapterTitle: "桥",
+    revision: "v1", line: 2, quote: "灯亮了。",
+  };
+  const draft = { id: "draft", facet: "identity", baseVersion: 1, approvedVersion: null, evidence, text: "守桥人" };
+  const latest = { id: "bridge", title: "桥", revision: "v1" };
+  const clean = { id: draft.id, latest, chapterChanged: false, baseChanged: false };
+  const replies = [
+    clean, null,
+    { ...clean, latest: { ...latest, id: "other", revision: "v2" }, chapterChanged: true },
+    { ...clean, latest: { ...latest, revision: "v2" } },
+    { ...clean, baseChanged: undefined },
+    clean,
+  ];
+  const request = vi.fn<CharacterRequest>(async action => {
+    if (action.kind === "list") return { entries: [draft], next: null };
+    if (action.kind === "approve") throw Error("visual_assets_character_revision_changed");
+    const reply = replies.shift();
+    if (!reply) throw Error("offline");
+    return { entries: [reply] };
+  });
+  render(<NovelDraftPanel characterId="role" characterName="璃" request={request} disabled={false} onApproved={vi.fn()} />);
+  fireEvent.click(screen.getByText("Manuscript character drafts"));
+  const check = await screen.findByText("Check loaded chapters for changes");
+  fireEvent.click(await screen.findByText(/桥.*Pending approval/));
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve as character version" });
+  fireEvent.click(check);
+  await screen.findByText("The cited chapter is current.");
+  fireEvent.click(approve);
+  await screen.findByText("The character version changed. Review it before preparing a new draft.");
+  expect(approve.disabled).toBe(true);
+  expect(screen.queryByText("The cited chapter is current.")).toBeNull();
+  for (let i = 0; i < 3; i++) {
+    fireEvent.click(check);
+    await screen.findByText("Could not check chapter revisions.");
+    expect(screen.queryByText("Prepare draft from current chapter")).toBeNull();
+    expect(approve.disabled).toBe(true);
+    fireEvent.click(approve);
+  }
+  fireEvent.click(check);
+  await screen.findByText("The cited chapter is current.");
+  expect(approve.disabled).toBe(false);
+  expect(screen.getByText("守桥人")).toBeTruthy();
+  expect(request.mock.calls.filter(([a]) => a.kind === "approve")).toHaveLength(1);
+});
+
 it("uses a pinned Notes excerpt and keeps unsaved author edits when approving a draft", async () => {
   const evidence = {
     workspaceId: "workspace",
