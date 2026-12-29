@@ -84,3 +84,54 @@ it("recovers a busy list read without starting an import or generation", async (
   expect(invoke.mock.calls[1]).toEqual(invoke.mock.calls[0]);
   expect(select).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["a previous page", { assets: first.page.assets, next: null }],
+  ["duplicate IDs", { assets: [...second.page.assets, ...second.page.assets], next: null }],
+  ["a missing cursor", { assets: second.page.assets }],
+  ["a fractional cursor", { assets: second.page.assets, next: 42.5 }],
+  ["a cursor preceding the last item", { assets: second.page.assets, next: 41 }],
+] as const)("rejects %s and retries only the requested page", async (_, page) => {
+  const request = vi.fn<LibraryRequest>().mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ libraryId: "test", page }).mockResolvedValueOnce(second);
+  const { select } = browse(request);
+  await screen.findByText("云.png");
+  click("Next page");
+  await screen.findByRole("alert");
+  expect(screen.queryByText("云.png")).toBeNull();
+  expect(screen.queryByText("远景.png")).toBeNull();
+  click("Try again");
+  await screen.findByText("Image selection page 2");
+  expect(request.mock.calls[2]).toEqual(request.mock.calls[1]);
+  expect(select).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["foreign library", { ...first, libraryId: "other" }],
+  ["missing image", second],
+] as const)("keeps the picker open after an import lookup returns a %s", async (_, lookup) => {
+  const request = vi.fn<LibraryRequest>().mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ assetId: 3 }).mockResolvedValueOnce(lookup);
+  const { select, pending } = browse(request);
+  await screen.findByText("云.png");
+  click("Choose new image · Person image");
+  await waitFor(() => expect(pending).toHaveBeenLastCalledWith(false));
+  expect(select).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("Check the library before importing again");
+  expect(request.mock.calls.map(([r]) => r.kind)).toEqual(["list", "import", "list"]);
+  click("云.png");
+  expect(select).toHaveBeenCalledWith(first.page.assets[0]);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([{ assetId: 0 }, { assetId: 3, libraryId: "other" }])(
+  "does not look up an invalid import receipt %j", async receipt => {
+    const request = vi.fn<LibraryRequest>().mockResolvedValueOnce(first).mockResolvedValueOnce(receipt);
+    const { select } = browse(request);
+    await screen.findByText("云.png");
+    click("Choose new image · Person image");
+    await screen.findByRole("alert");
+    expect(select).not.toHaveBeenCalled();
+    expect(request.mock.calls.map(([r]) => r.kind)).toEqual(["list", "import"]);
+  },
+);

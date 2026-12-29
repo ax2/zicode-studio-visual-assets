@@ -81,7 +81,7 @@ it("uses only prepared thumbnail digests offline and makes no further calls on r
   const invoke = vi.fn<Invoke>(async (_, args) => {
     const request = args.request as { kind: string; after: number; action?: { kind: string } };
     if (request.kind === "import") return { assetId: imports.shift() };
-    if (request.kind === "list") return { page: { assets: [{ id: request.after + 1, name }] } };
+    if (request.kind === "list") return { libraryId: plan.libraryId, page: { assets: [{ id: request.after + 1, name }], next: null } };
     if (request.kind === "preview") return { handle: "fixture" };
     if (request.kind === "readPreview") return { mimeType: "image/png", base64: "aW1hZ2U=" };
     if (request.action?.kind === "settings") return { libraryId: plan.libraryId, settings: plan.settings };

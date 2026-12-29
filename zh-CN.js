@@ -203,6 +203,7 @@ export default {
   "Remove clothing reference": "移除服装参考图",
   "Selected image": "已选图片",
   "Could not select this image. Retry the selection.": "未能选择这张图片，请重试。",
+  "Could not verify the imported image. Check the library before importing again.": "无法核对刚导入的图片，请先查看图库，避免重复导入。",
   "Outfit generation task": "换装生成任务",
   "Request ID": "请求编号",
   "Studio request ID": "Studio 请求编号",
