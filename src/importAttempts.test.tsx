@@ -9,6 +9,11 @@ afterEach(cleanup);
 
 const receipt = () => screen.queryByRole("region", { name: "Image import results" });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+// Rendering the receipt and refreshing the list are separate updates.
+const waitForRefresh = (read: ReturnType<typeof vi.fn>, count: number) => waitFor(() => {
+  expect(read).toHaveBeenCalledTimes(count);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Reference images" }).disabled).toBe(false);
+});
 const batch = () => ({ items: [
   { name: "bad.png", position: 0, status: "failed" },
   { name: "good.png", position: 1, status: "imported" },
@@ -32,8 +37,7 @@ async function start() {
   await screen.findByText("Import an image to start your visual library.");
   click("Import images");
   await screen.findByText("Imported 1 of 2 images.");
-  // The receipt can render before the import-triggered list reload re-enables actions.
-  await waitFor(() => expect(screen.getByRole("button", { name: "Reference images" }).hasAttribute("disabled")).toBe(false));
+  await waitForRefresh(read, 2);
   click("Imported without notices (1)");
   expect(read).toHaveBeenCalledTimes(2);
   return { read, pick, workspace: (id: string) => view.rerender(show(id)),
@@ -70,6 +74,7 @@ it("retains positions and the selected filter through pending, cancelled, empty 
   pick.mockResolvedValueOnce(batch());
   click("Reference images");
   await screen.findByText(/bad.png/);
+  await waitForRefresh(read, 3);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText("Previous import results")).toBeNull();
   expect(within(receipt()!).getByRole("listitem").textContent).toContain("#1");
