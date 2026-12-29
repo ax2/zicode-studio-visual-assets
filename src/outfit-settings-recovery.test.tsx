@@ -35,7 +35,8 @@ it("recovers settings after save-time library contention without any creation ac
   await advance(200);
   busy = false;
   await advance(2000);
-  expect(screen.getByDisplayValue("recovered-model")).toBeTruthy();
+  expect(screen.getByText("recovered-model")).toBeTruthy();
+  expect(screen.queryByLabelText("Image model ID")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   for (const [, args] of invoke.mock.calls) {
     expect(args.request).toEqual(
@@ -59,7 +60,7 @@ it("bounds retries then permits explicit recovery without resubmitting a job", a
   busy = false;
   fireEvent.click(screen.getByRole("button", { name: "Reload image settings" }));
   await advance(0);
-  expect(screen.getByDisplayValue("recovered-model")).toBeTruthy();
+  expect(screen.getByText("recovered-model")).toBeTruthy();
   expect(invoke).toHaveBeenCalledTimes(9);
 });
 it("does not retry non-contention errors", async () => {
@@ -81,5 +82,5 @@ it("cancels scheduled reads when the workspace changes", async () => {
   view.rerender(<OutfitWorkspace invoke={invoke} workspaceId="new" />);
   await advance(10000);
   expect(invoke.mock.calls.filter(([, args]) => args.workspaceId === "old")).toHaveLength(2);
-  expect(screen.getByDisplayValue("recovered-model")).toBeTruthy();
+  expect(screen.getByText("recovered-model")).toBeTruthy();
 });

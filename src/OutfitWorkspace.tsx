@@ -288,12 +288,12 @@ function Workspace({
       {!config && reload}
       {config && (
         <>
-          {onOpenSettings && <div className="visual-current-model">
+          <div className="visual-current-model">
             <span>{t("Image model")} · <strong translate="no">{config.settings.model || t("Not configured")}</strong></span>
-            <button type="button" className="ui-button" disabled={busy} onClick={onOpenSettings}>
+            {onOpenSettings && <button type="button" className="ui-button" disabled={busy} onClick={onOpenSettings}>
               {t("Image model settings")}
-            </button>
-          </div>}
+            </button>}
+          </div>
           {isGeneration && (
             <GenerationFields
               value={generation}
