@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { setupVisualAssetsApp } from "./index";
 import type { Invoke } from "./AssetLibrary";
 import { ReferenceRelink } from "./ReferenceRelink";
 
@@ -31,9 +32,100 @@ function start(first: Promise<unknown> = Promise.resolve(plan)) {
 }
 
 async function select() {
-  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "0" } });
+  const original = await screen.findByRole("combobox", { name: /^New original for / });
+  fireEvent.change(original, { target: { value: "0" } });
   expect(screen.getByText("Confirm reconnection · 1")).toBeTruthy();
 }
+
+it.each([
+  ["a target outside the page", { ...plan.rows[0], asset: 9 }],
+  ["a repeated target", plan.rows[0]],
+  ["a missing file", { ...plan.rows[0], asset: 2, matches: [1] }],
+  ["a repeated candidate", { ...plan.rows[0], asset: 2, matches: [0, 0] }],
+] as const)("rejects the entire preview with %s and releases only that ticket", async (_, row) => {
+  const { invoke, onUpdated, unmount } = start(Promise.resolve({ ...plan, rows: [...plan.rows, row] }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Confirm reconnection/)).toBeNull();
+  expect(invoke.mock.calls.map(call => call[1]).slice(1)).toEqual([cancel]);
+
+  invoke.mockResolvedValueOnce({ ...plan, token: "retry" });
+  fireEvent.click(screen.getByText("Choose replacement images"));
+  await select();
+  expect(screen.queryByRole("alert")).toBeNull();
+  unmount();
+  expect(invoke.mock.calls[3][1].request).toMatchObject({ action: { operation: "cancel", token: "retry" } });
+  expect(invoke).toHaveBeenCalledTimes(4);
+  expect(onUpdated).not.toHaveBeenCalled();
+});
+
+it("does not confirm or cancel an unidentified preview", async () => {
+  const { invoke, unmount } = start(Promise.resolve({ ...plan, token: "" }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Confirm reconnection/)).toBeNull();
+  unmount();
+  expect(invoke).toHaveBeenCalledOnce();
+});
+
+it("does not report a cancelled update as a successful reconnection", async () => {
+  const { invoke, onUpdated } = start();
+  await select();
+  invoke.mockResolvedValueOnce({ updated: 1, cancelled: true });
+  fireEvent.click(screen.getByText("Confirm reconnection · 1"));
+  await screen.findByText("Choose replacement images");
+  expect(onUpdated).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])("checks the actual filtered gallery before offering a host preview (isolated %s)", async isolated => {
+  const actions: object[] = [];
+  let preview = plan;
+  const invoke: Invoke = async (_, args) => {
+    const request = args.request as { kind: string; query?: string; action: { operation: string } };
+    if (request.kind === "list") {
+      const assets = [{ ...ridge, name: "Ridge" }, { ...cove, name: "Cove" }];
+      return { libraryId: "library", page: {
+        assets: assets.filter(asset => asset.name.includes(request.query ?? "")), next: null,
+      } };
+    }
+    if (request.kind === "backupStatus") return { job: null };
+    if (request.kind !== "relinkReferences") throw Error("preview_unavailable");
+    actions.push(request.action);
+    return request.action.operation === "preview" ? preview : { cancelled: true };
+  };
+  const app = setupVisualAssetsApp({ invoke, isolated, getTarget: () => ({ workspaceId: "workspace" }) });
+  const container = document.body.appendChild(document.createElement("div"));
+  const open = async () => {
+    fireEvent.click(await screen.findByText("Reconnect multiple originals"));
+    fireEvent.click(screen.getByText("Choose replacement images"));
+  };
+  try {
+    act(() => app.renderContent(container));
+    fireEvent.click(screen.getByRole("button", { name: "Materials and library" }));
+    await open();
+    await select();
+    const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search image filenames" });
+    fireEvent.change(search, { target: { value: "Cove" } });
+    fireEvent.submit(search.form!);
+    await screen.findByText("Cove");
+    expect(screen.queryByText(/Confirm reconnection/)).toBeNull();
+    preview = { ...plan, token: "stale" };
+    await open();
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/ridge.png/)).toBeNull();
+    preview = { ...plan, token: "current", rows: [{ ...plan.rows[0], asset: 2, previous: "cove.png" }] };
+    fireEvent.click(screen.getByText("Choose replacement images"));
+    await select();
+    act(() => app.deactivate());
+    expect(actions).toEqual([
+      { operation: "preview", assets: [1, 2] }, { operation: "cancel", token: "old" },
+      { operation: "preview", assets: [2] }, { operation: "cancel", token: "stale" },
+      { operation: "preview", assets: [2] }, { operation: "cancel", token: "current" },
+    ]);
+  } finally {
+    act(() => app.destroy());
+    container.remove();
+  }
+});
 
 it.each<[string, (typeof ridge & { archivedReference?: boolean })[], string?, string?]>([
   ["a different page", [cove]],
