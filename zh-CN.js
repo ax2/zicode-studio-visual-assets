@@ -284,6 +284,7 @@ export default {
   "Game asset template": "游戏资产模板",
   "Game asset brief": "游戏资产简报",
   "Actual image output": "实际图片规格",
+  "Could not verify the saved image against this task. Refresh the task status before continuing.": "无法确认已保存图片与本次任务一致。请刷新任务状态后再继续。",
   "Original image size": "原件尺寸",
   "Original file format": "原件格式",
   "Pixel transparency": "像素透明度",

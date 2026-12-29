@@ -18,9 +18,27 @@ type Job = {
   providerRequestId?: string | null;
   usage?: ImageUsage;
 };
-type ArchiveReceipt = { assetId: number; jobId?: string; plan?: Pick<OutfitPlan, "libraryId">; sha256?: string };
+type ArchiveReceipt = { assetId: number; jobId?: string; plan?: Pick<OutfitPlan, "libraryId">; sha256?: string; cancelled?: boolean };
 type Status = { job: Job | null; active: boolean; archived: ArchiveReceipt | null };
 type Preview = { base64: string; sha256: string; specifications?: ImageSpecifications | null };
+
+// Older hosts may return only the asset ID. Never accept contradictory identity
+// fields, and require a complete match when recovering an uncertain write.
+function validReceipt(
+  receipt: ArchiveReceipt | null, id: string, libraryId: string, digest?: string, recovering = false,
+): receipt is ArchiveReceipt {
+  if (!receipt || receipt.cancelled || !Number.isSafeInteger(receipt.assetId) || receipt.assetId <= 0) return false;
+  if (recovering) return !!digest && receipt.jobId === id && receipt.plan?.libraryId === libraryId && receipt.sha256 === digest;
+  return (receipt.jobId === undefined || receipt.jobId === id) &&
+    (receipt.plan === undefined || receipt.plan?.libraryId === libraryId) &&
+    (digest === undefined || receipt.sha256 === undefined || receipt.sha256 === digest);
+}
+
+function matchesTask(status: Status, id: string, libraryId: string) {
+  const job = status.job;
+  return !job || (job.id === id && (job.plan ? job.plan.libraryId === libraryId : job.state !== "ready"));
+}
+
 const statusBusyDelays = [250, 500, 1000];
 export function OutfitTask({
   id,
@@ -43,19 +61,26 @@ export function OutfitTask({
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<ArchiveReceipt>();
   const saving = useRef(false);
+  const reviewed = useRef<{ digest: string; assetId?: number } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision explicitly re-reads the same job.
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     setError("");
+    setStatus(undefined);
     setPreview(undefined);
     setLoadedDigest("");
     async function read(attempt = 0) {
       let next: Status;
       try {
         next = (await request({ kind: "status", id })) as Status;
+        const expected = reviewed.current;
+        if (!matchesTask(next, id, libraryId) ||
+          (expected?.assetId && next.archived?.assetId !== expected.assetId) ||
+          (next.archived && !validReceipt(next.archived, id, libraryId, expected?.digest, !!expected && !expected.assetId))) {
+          throw Error("visual_assets_archive_mismatch");
+        }
       } catch (reason) {
         if (!current) return;
         // Retry only the local status read while the generation worker holds the library lock.
@@ -101,7 +126,7 @@ export function OutfitTask({
       current = false;
       clearTimeout(timer);
     };
-  }, [request, id, revision, reviewOutput]);
+  }, [request, id, libraryId, revision, reviewOutput]);
   async function cancel() {
     setBusy(true);
     try {
@@ -117,20 +142,24 @@ export function OutfitTask({
     if (status?.job?.state !== "ready" || !preview || loadedDigest !== preview.sha256 || saving.current)
       return;
     saving.current = true;
+    const review = { digest: preview.sha256 };
+    reviewed.current = review;
+    function accept(receipt: ArchiveReceipt) {
+      reviewed.current = { ...review, assetId: receipt.assetId };
+      setStatus(previous => previous && { ...previous, archived: receipt });
+    }
     setBusy(true);
     setError("");
     try {
       const result = (await request({ kind: "approve", id, sha256: preview.sha256 })) as ArchiveReceipt | null;
-      if (!result || !Number.isSafeInteger(result.assetId) || result.assetId <= 0)
-        throw new Error("Invalid image approval receipt");
-      setSaved(result);
+      if (!validReceipt(result, id, libraryId, preview.sha256))
+        throw new Error("visual_assets_archive_mismatch");
+      accept(result);
     } catch (reason) {
       // The catalog write may have completed before the approval receipt was lost.
       const current = await request({ kind: "status", id }).catch(() => null) as Status | null;
-      const receipt = current?.archived;
-      if (receipt?.jobId === id && receipt.plan?.libraryId === libraryId && receipt.sha256 === preview.sha256 &&
-        Number.isSafeInteger(receipt.assetId) && receipt.assetId > 0) {
-        setSaved(receipt);
+      if (current && matchesTask(current, id, libraryId) && validReceipt(current.archived, id, libraryId, preview.sha256, true)) {
+        accept(current.archived);
       } else {
         setPreview(undefined);
         setLoadedDigest("");
@@ -141,7 +170,7 @@ export function OutfitTask({
       setBusy(false);
     }
   }
-  const receipt = saved ?? status?.archived;
+  const receipt = status?.archived;
   const archived = receipt?.assetId;
   const plan = status?.job?.plan;
   const isStyle = plan?.workflow === "style";
