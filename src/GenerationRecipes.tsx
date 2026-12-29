@@ -176,14 +176,23 @@ function RecipeVersions({
     }
   }
 
-  async function show(version: number) {
+  async function show({ version, draft }: RecipeVersion) {
     // Unmount the old controls now so their review hook releases any unconfirmed plan.
     setReview(undefined);
     setReviewing(true);
     setReviewError(false);
     try {
       const next = (await request({ kind: "recipeInputs", id, recipeId, version })) as Review;
-      if (next?.recipe?.version !== version || !next.recipe.draft) throw Error("Invalid recipe version");
+      // Versions are local to a recipe. Match the saved fields, including the raw
+      // settings text so that large integer seeds never pass through JSON.parse.
+      const saved = next?.recipe?.draft;
+      if (next?.recipe?.version !== version || !saved ||
+          saved.identityVersion !== draft.identityVersion ||
+          saved.appearanceVersion !== draft.appearanceVersion ||
+          saved.styleVersion !== draft.styleVersion ||
+          saved.referenceSetId !== draft.referenceSetId ||
+          saved.prompt !== draft.prompt || saved.negativePrompt !== draft.negativePrompt ||
+          saved.settingsJson !== draft.settingsJson) throw Error("Invalid recipe version");
       setReview(next);
     } catch {
       setReviewError(true);
@@ -212,7 +221,7 @@ function RecipeVersions({
                 type="button"
                 className="ui-button"
                 disabled={reviewing}
-                onClick={() => void show(entry.version)}
+                onClick={() => void show(entry)}
               >
                 {t("Review recipe version")} {entry.version}
               </button>
