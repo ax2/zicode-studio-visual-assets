@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "@zicode/studio-sdk";
+import { t, type StudioModels } from "@zicode/studio-sdk";
 import type { SavedAtlasSource } from "./AnimationPanel";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
 import { CreationWorkspace } from "./CreationWorkspace";
@@ -8,17 +8,27 @@ import { OutfitWorkspace } from "./OutfitWorkspace";
 
 export type { Invoke } from "./AssetLibrary";
 
-export function VisualAssetsApp(props: { invoke: Invoke; workspaceId: string; sceneId?: string; isolated?: boolean }) {
+export function VisualAssetsApp({ models, showSharedSettings, ...props }: {
+  invoke: Invoke;
+  workspaceId: string;
+  sceneId?: string;
+  isolated?: boolean;
+  models?: StudioModels;
+  showSharedSettings?: () => void;
+}) {
   const [view, setView] = useState<"home" | "library" | CreationWorkflowId>("home");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const creation = view === "outfit" || view === "style" || view === "generate" || view === "game";
   const [atlasSource, setAtlasSource] = useState<SavedAtlasSource>();
   const selected = creationWorkflows.find((entry) => entry.id === view);
   function openView(next: typeof view, source?: SavedAtlasSource) {
+    setSettingsOpen(false);
     setAtlasSource(source);
     setView(next);
   }
   return (
     <section className="visual-assets-main visual-assets-shell" aria-label={t("Visual creation studio")}>
-      <header className="visual-assets-masthead">
+      {!settingsOpen && <header className="visual-assets-masthead">
         <h2>{t("Visual assets")}</h2>
         <nav className="visual-assets-nav" aria-label={t("Visual creation navigation")}>
           <button
@@ -37,9 +47,12 @@ export function VisualAssetsApp(props: { invoke: Invoke; workspaceId: string; sc
           >
             {t("Materials and library")}
           </button>
+          <button type="button" className="ui-button" onClick={() => setSettingsOpen(true)}>
+            {t("Settings")}
+          </button>
         </nav>
-      </header>
-      {view === "home" && (
+      </header>}
+      {view === "home" && !settingsOpen && (
         <>
           <div className="visual-assets-intro"><h3>{t("What would you like to create?")}</h3>
           <p>{t("Start with a creative task. Choose or add materials when you need them.")}</p></div>
@@ -61,20 +74,28 @@ export function VisualAssetsApp(props: { invoke: Invoke; workspaceId: string; sc
           </div>
         </>
       )}
-      {view === "library" && <AssetLibrary {...props} atlasSource={atlasSource} />}
-      {(view === "outfit" || view === "style" || view === "generate" || view === "game") && (
+      {view === "library" && <div hidden={settingsOpen}><AssetLibrary {...props} atlasSource={atlasSource} /></div>}
+      {(creation || settingsOpen) && (
         <OutfitWorkspace
           {...props}
-          workflow={view}
+          workflow={creation ? view : "settings"}
+          settingsPage={settingsOpen ? {
+            models,
+            showSharedSettings,
+            onBack: () => setSettingsOpen(false),
+          } : undefined}
+          onOpenSettings={() => setSettingsOpen(true)}
           onUseAsAtlas={view === "game" ? (source) => openView("library", source) : undefined}
         />
       )}
       {selected?.id === "animation" && (
-        <CreationWorkspace
-          key={selected.id}
-          workflow={selected}
-          onOpenLibrary={() => openView("library")}
-        />
+        <div hidden={settingsOpen}>
+          <CreationWorkspace
+            key={selected.id}
+            workflow={selected}
+            onOpenLibrary={() => openView("library")}
+          />
+        </div>
       )}
     </section>
   );

@@ -6,7 +6,7 @@ import { libraryRequest } from "./OutfitImagePicker";
 import { OutfitTask } from "./OutfitTask";
 import { OutfitWorkspace } from "./OutfitWorkspace";
 import type { OutfitPlan } from "./outfit-types";
-import type { Invoke } from "./VisualAssetsApp";
+import { type Invoke, VisualAssetsApp } from "./VisualAssetsApp";
 
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (value: string) => value }));
 afterEach(cleanup);
@@ -436,18 +436,17 @@ it("does not offer approval when the result preview fails to render", async () =
 
 it("invalidates confirmation on settings edits and updates the credential indicator after saving", async () => {
   const { invoke, actions } = host();
-  render(<OutfitWorkspace invoke={invoke} workspaceId="workspace" />);
+  render(<VisualAssetsApp invoke={invoke} workspaceId="workspace" />);
+  fireEvent.click(screen.getByText("Open workflow · Character outfit change"));
   await review();
+  expect(screen.queryByLabelText("Image API base URL")).toBeNull();
   fireEvent.click(screen.getByText("Image model settings"));
   fireEvent.click(screen.getByLabelText("Endpoint requires an API key"));
   fireEvent.change(screen.getByLabelText("API key (stored on this computer)"), {
     target: { value: "fixture-key" },
   });
   expect(screen.queryByRole("region", { name: "Confirm outfit generation" })).toBeNull();
-  expect(
-    (screen.getByRole("button", { name: "Review outfit generation" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
+  expect(screen.queryByRole("button", { name: "Review outfit generation" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save image model settings" }));
   await screen.findByText("Image model settings saved.");
   expect(screen.getByText("A key is configured for this endpoint.")).toBeTruthy();
@@ -455,6 +454,10 @@ it("invalidates confirmation on settings edits and updates the credential indica
     (screen.getByLabelText("API key (stored on this computer)") as HTMLInputElement).value,
   ).toBe("");
   expect(actions.some((action) => action.kind === "submit")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.queryByRole("region", { name: "Confirm outfit generation" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Review outfit generation" }).disabled).toBe(false);
+  expect(screen.getByDisplayValue("Blue jacket")).toBeTruthy();
 });
 
 it("does not carry selected inputs or pending plans into another workspace", async () => {

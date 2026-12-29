@@ -1,14 +1,19 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { StudioModels } from "@zicode/studio-sdk";
 import { type Invoke, VisualAssetsApp } from "./VisualAssetsApp";
 
 export function setupVisualAssetsApp({
   invoke,
   getTarget,
   isolated,
+  models,
+  showSharedSettings,
 }: {
   invoke?: Invoke;
   isolated?: boolean;
+  models?: StudioModels;
+  showSharedSettings?: () => void;
   getTarget: () => { workspaceId?: string; sceneId?: string } | null;
 }) {
   let root: Root | null = null;
@@ -20,7 +25,7 @@ export function setupVisualAssetsApp({
     sceneId = target?.sceneId ?? "";
     if (invoke)
       root?.render(
-        createElement(VisualAssetsApp, { key: workspaceId, invoke, workspaceId, sceneId, isolated }),
+        createElement(VisualAssetsApp, { key: workspaceId, invoke, workspaceId, sceneId, isolated, models, showSharedSettings }),
       );
   }
   function deactivate() {

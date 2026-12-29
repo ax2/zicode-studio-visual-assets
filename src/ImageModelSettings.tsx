@@ -12,7 +12,6 @@ export function ImageModelSettings({
   onSaved,
   onBusyChange,
   onEdit,
-  generation = false,
 }: {
   settings: ImageSettings;
   configured: boolean;
@@ -25,7 +24,6 @@ export function ImageModelSettings({
   }) => void;
   onBusyChange: (busy: boolean) => void;
   onEdit: () => void;
-  generation?: boolean;
 }) {
   const [draft, setDraft] = useState(settings);
   const [key, setKey] = useState("");
@@ -50,6 +48,8 @@ export function ImageModelSettings({
         credentialConfigured: boolean;
         capabilities?: ImageCapabilities;
       };
+      if (!value?.settings || typeof value.credentialConfigured !== "boolean") throw Error("invalid_settings");
+      setDraft(value.settings);
       setKey("");
       setSaved(true);
       onSaved(value);
@@ -62,8 +62,8 @@ export function ImageModelSettings({
     }
   }
   return (
-    <details className="ui-card" open={!settings.model}>
-      <summary>{t("Image model settings")}</summary>
+    <section className="ui-card visual-image-settings">
+      <h3>{t("Image model settings")}</h3>
       <p>
         {t(
           "Use an OpenAI Images-compatible endpoint. Availability depends on the provider and model.",
@@ -107,12 +107,10 @@ export function ImageModelSettings({
               placeholder="gpt-image-2.6-sunburst"
             />
           </label>
-          {generation && (
-            <ImageCapabilitySettings
-              value={draft.capabilityProfile}
-              onChange={(value) => setDraft({ ...draft, capabilityProfile: value })}
-            />
-          )}
+          <ImageCapabilitySettings
+            value={draft.capabilityProfile}
+            onChange={(value) => setDraft({ ...draft, capabilityProfile: value })}
+          />
           <label>
             <input
               type="checkbox"
@@ -147,8 +145,7 @@ export function ImageModelSettings({
               )}
             </p>
           )}
-          {!generation && (
-            <>
+          <div className="visual-image-defaults">
               <label>
                 {t("Image size")}
                 <select
@@ -182,19 +179,18 @@ export function ImageModelSettings({
                   ))}
                 </select>
               </label>
-            </>
-          )}
+          </div>
           <button type="submit" className="ui-button" disabled={!draft.model.trim()}>
             {t("Save image model settings")}
           </button>
         </fieldset>
       </form>
+      {saved && <p role="status">{t("Image model settings saved.")}</p>}
+      {error && <p role="alert">{error}</p>}
       <SavedImageModels key={manualSaveVersion} settings={draft} apiKey={pendingKey} request={request} disabled={disabled || busy}
         onEdit={onEdit} onBusyChange={onBusyChange} onSaved={value => {
           setDraft(value.settings); setKey(""); setSaved(true); setError(""); onSaved(value);
         }} />
-      {saved && <p role="status">{t("Image model settings saved.")}</p>}
-      {error && <p role="alert">{error}</p>}
-    </details>
+    </section>
   );
 }

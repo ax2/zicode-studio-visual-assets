@@ -388,7 +388,8 @@ it("keeps format combinations valid and saves a text result only after its previ
 
 it("hides unregistered parameters and clears a declared profile when the endpoint changes", async () => {
   const h = host(basicCapabilities);
-  render(<OutfitWorkspace invoke={h.invoke} workspaceId="workspace" workflow="generate" />);
+  render(<VisualAssetsApp invoke={h.invoke} workspaceId="workspace" />);
+  fireEvent.click(screen.getByText("Open workflow · Generate images"));
   await describe();
   expect(screen.queryByLabelText("Image quality")).toBeNull();
   expect(screen.queryByLabelText("Output image format")).toBeNull();

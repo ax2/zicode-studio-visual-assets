@@ -22,13 +22,16 @@ import {
 import { StyleFields } from "./StyleFields";
 import { defaultPreservation, type StyleInput, stylePresets } from "./style-presets";
 import type { Invoke } from "./VisualAssetsApp";
+import { VisualSettings, type SettingsPage } from "./VisualSettings";
 
 type WorkspaceProps = {
   invoke: Invoke;
   isolated?: boolean;
   workspaceId: string;
   sceneId?: string;
-  workflow?: "outfit" | "style" | "generate" | "game";
+  workflow?: "outfit" | "style" | "generate" | "game" | "settings";
+  settingsPage?: SettingsPage;
+  onOpenSettings?: () => void;
   onUseAsAtlas?: (source: SavedAtlasSource) => void;
 };
 
@@ -46,6 +49,8 @@ function Workspace({
   sceneId,
   workflow = "outfit",
   onUseAsAtlas,
+  settingsPage,
+  onOpenSettings,
   isolated,
 }: WorkspaceProps) {
   const isStyle = workflow === "style";
@@ -132,12 +137,12 @@ function Workspace({
         }
       }
     }
-    void load();
+    if (!(isolated && workflow === "settings")) void load();
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [request, revision]);
+  }, [request, revision, isolated, workflow]);
   async function prepare() {
     if ((needsImage && !person) || !brief.trim() || busy || settingsEdited) return;
     setBusy(true);
@@ -185,7 +190,50 @@ function Workspace({
       sending.current = false;
     }
   }
-  return (
+  const reload = <button type="button" className="ui-button" disabled={busy}
+    onClick={() => setRevision(value => value + 1)}>{t("Reload image settings")}</button>;
+  function closeSettings() {
+    if (settingsEdited) {
+      // A lost save receipt may mean the host changed. Re-read before another review.
+      setSettingsEdited(false);
+      setConfig(undefined);
+      setRevision(value => value + 1);
+    }
+    settingsPage?.onBack();
+  }
+  const settings = settingsPage && (
+    <VisualSettings
+      page={{ ...settingsPage, onBack: closeSettings }}
+      isolated={isolated}
+      busy={busy}
+      dirty={settingsEdited}
+    >
+      {config ? (
+        <ImageModelSettings
+          settings={config.settings}
+          configured={config.credentialConfigured}
+          request={request}
+          disabled={busy}
+          onBusyChange={setBusy}
+          onEdit={() => {
+            setSettingsEdited(true);
+            setPlan(undefined);
+          }}
+          onSaved={(value) => {
+            setConfig({ ...config, ...value, capabilities: value.capabilities });
+            setGeneration(current => ({
+              ...current,
+              options: generationDefaults(value.settings, value.capabilities ?? basicCapabilities),
+            }));
+            setSettingsEdited(false);
+            setPlan(undefined);
+          }}
+        />
+      ) : error ? <><p role="alert">{error}</p>{reload}</> : <p role="status">{t("Loading…")}</p>}
+    </VisualSettings>
+  );
+  if (workflow === "settings") return settings;
+  const workspace = (
     <section className="visual-assets-outfit" aria-label={t(title)}>
       <h3>{t(title)}</h3>
       <p>
@@ -237,41 +285,15 @@ function Workspace({
           </label>
         </>
       )}
-      {!config && (
-        <button
-          type="button"
-          className="ui-button"
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          {t("Reload image settings")}
-        </button>
-      )}
+      {!config && reload}
       {config && (
         <>
-          {!isolated && <ImageModelSettings
-            generation={isGeneration}
-            settings={config.settings}
-            configured={config.credentialConfigured}
-            request={request}
-            disabled={busy}
-            onBusyChange={setBusy}
-            onEdit={() => {
-              setSettingsEdited(true);
-              setPlan(undefined);
-            }}
-            onSaved={(value) => {
-              setConfig({ ...config, ...value });
-              setGeneration((current) => ({
-                ...current,
-                options: generationDefaults(
-                  value.settings,
-                  value.capabilities ?? basicCapabilities,
-                ),
-              }));
-              setSettingsEdited(false);
-              setPlan(undefined);
-            }}
-          />}
+          <div className="visual-current-model">
+            <span>{t("Image model")} · <strong translate="no">{config.settings.model || t("Not configured")}</strong></span>
+            {onOpenSettings && <button type="button" className="ui-button" disabled={busy} onClick={onOpenSettings}>
+              {t("Image model settings")}
+            </button>}
+          </div>
           {isGeneration && (
             <GenerationFields
               value={generation}
@@ -354,9 +376,6 @@ function Workspace({
               )}
             </>
           )}
-          {settingsEdited && (
-            <p role="status">{t("Save your model settings before reviewing a generation plan.")}</p>
-          )}
           <button
             type="button"
             className="ui-button ui-button--primary"
@@ -412,4 +431,5 @@ function Workspace({
       {error && <p role="alert">{error}</p>}
     </section>
   );
+  return <>{settings}<div hidden={!!settingsPage}>{workspace}</div></>;
 }
