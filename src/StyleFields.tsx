@@ -1,5 +1,8 @@
+import { useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { type StyleInput, strengthDescriptions, stylePresets } from "./style-presets";
+
+type PresetText = Partial<Record<StyleInput["preset"], string>>;
 
 export function StyleFields({
   value,
@@ -12,8 +15,23 @@ export function StyleFields({
   disabled: boolean;
   onChange: (value: StyleInput, description: string) => void;
 }) {
+  // The workspace owns the active text and invalidates its plan through onChange.
+  // Only switching away snapshots that text. Both maps expire with this page.
+  const drafts = useRef<PresetText>({});
+  const [beforeReset, setBeforeReset] = useState<PresetText>({});
+  const undo = beforeReset[value.preset];
+  const initial = t(stylePresets.find(preset => preset.id === value.preset)?.description ?? "");
+  const custom = value.preset === "custom";
+
+  function edit(text: string, previous?: string) {
+    if (previous !== undefined || undo !== undefined) {
+      setBeforeReset(entries => ({ ...entries, [value.preset]: previous }));
+    }
+    onChange(value, text);
+  }
+
   return (
-    <fieldset className="ui-card" disabled={disabled}>
+    <fieldset className="ui-card visual-assets-style" disabled={disabled}>
       <legend>{t("Style and preserved content")}</legend>
       <label>
         {t("Style preset")}
@@ -22,11 +40,12 @@ export function StyleFields({
           value={value.preset}
           onChange={(event) => {
             const preset = stylePresets.find((entry) => entry.id === event.target.value);
-            if (preset)
-              onChange(
-                { ...value, preset: preset.id, revision: preset.revision },
-                t(preset.description),
-              );
+            if (!preset || preset.id === value.preset) return;
+            drafts.current[value.preset] = description;
+            onChange(
+              { ...value, preset: preset.id, revision: preset.revision },
+              drafts.current[preset.id] ?? t(preset.description),
+            );
           }}
         >
           {stylePresets.map((preset) => (
@@ -36,20 +55,36 @@ export function StyleFields({
           ))}
         </select>
       </label>
-      <p>
-        {t(
-          "Changing the preset replaces the style description. Edit it before reviewing the plan.",
-        )}
+      <p className="ui-muted">
+        {t("Each preset keeps its draft until you leave this page. Strength and content to preserve are shared.")}
       </p>
       <label>
         {t("Style description")}
         <textarea
           className="ui-textarea"
+          rows={4}
           maxLength={4000}
           value={description}
-          onChange={(event) => onChange(value, event.target.value)}
+          onChange={(event) => edit(event.target.value)}
         />
       </label>
+      <div className="ui-toolbar">
+        <span className="ui-muted" role="status">
+          {!description.trim()
+            ? t("Enter a style description before review.")
+            : description === initial ? t("Default style description") : t("Edited style description")}
+        </span>
+        <button
+          type="button"
+          className="ui-button ui-button--sm"
+          disabled={undo === undefined && description === initial}
+          onClick={() => undo === undefined ? edit(initial, description) : edit(undo)}
+        >
+          {undo !== undefined
+            ? custom ? t("Undo clearing the custom description") : t("Undo description reset")
+            : custom ? t("Clear custom description") : t("Restore default description")}
+        </button>
+      </div>
       <label>
         {t("Style strength")}
         <select
