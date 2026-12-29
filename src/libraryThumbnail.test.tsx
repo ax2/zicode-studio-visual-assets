@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
 import { LibraryThumbnail } from "./LibraryThumbnail";
@@ -19,6 +19,52 @@ const page = [
   { id: 20, name: "missing.png", digest: "20" },
   { id: 24, name: "same.png", digest: "24" },
 ];
+
+it.each([true, false])("keeps the viewer open across a late tag save, but never reuses changed pixels (isolated %s)", async isolated => {
+  let finish!: () => void;
+  let digest = "old";
+  let offline = false;
+  const previews: number[] = [];
+  const invoke: Invoke = async (_, args) => {
+    const req = args.request as { kind: string; assetId: number; handle: string };
+    if (req.kind === "backupStatus") return { job: null };
+    if (req.kind === "list") return { libraryId: "one", page: { next: null,
+      assets: [page[0], { ...page[1], referenced: true }, { ...page[2], digest }] } };
+    if (req.kind === "preview") {
+      previews.push(req.assetId);
+      if (req.assetId === 20 && offline) throw Error("reference_volume_offline");
+      return { handle: String(req.assetId) + digest };
+    }
+    if (req.kind === "readPreview") return { mimeType: "image/png", base64: req.handle };
+    if (req.kind === "setTags") return new Promise<void>(resolve => { finish = resolve; });
+    throw Error("unexpected request");
+  };
+  render(<AssetLibrary isolated={isolated} workspaceId="local" invoke={invoke} />);
+  const open = { name: "Enlarge thumbnail · #24 · same.png" };
+  await screen.findByRole("button", open);
+  const save = () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit tags for same.png" })[0]);
+    fireEvent.change(screen.getByLabelText("Tags separated by commas"), { target: { value: "cloud" } });
+    fireEvent.click(screen.getByText("Save tags"));
+    fireEvent.click(screen.getByRole("button", open));
+  };
+  save();
+  const viewer = screen.getByRole("dialog");
+  fireEvent.click(within(viewer).getByText("Actual pixels"));
+  offline = true;
+  await act(async () => finish());
+  expect(viewer.isConnected).toBe(true);
+  expect(within(viewer).getByText("Fit to window")).toBeTruthy();
+  expect(previews).toEqual([18, 20, 24, 20]);
+  expect(screen.getByText("Source drive is offline.")).toBeTruthy();
+  fireEvent.click(within(viewer).getByText("Close preview"));
+  save();
+  digest = "new";
+  await act(async () => finish());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(previews).toEqual([18, 20, 24, 20, 20, 24]);
+  expect(within(screen.getByRole("button", open)).getByRole("img").getAttribute("src")).toContain("24new");
+});
 
 it("steps through available thumbnails by ID without loading originals or changing sheet choices", async () => {
   const invoke = vi.fn<Invoke>(async (_command, args) => {

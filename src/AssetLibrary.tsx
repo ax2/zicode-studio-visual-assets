@@ -72,10 +72,10 @@ export function AssetLibrary({
   const library = loadedLibrary?.workspaceId === workspaceId ? loadedLibrary : null;
   const [cursors, setCursors] = useState([0]);
   const [pageRefresh, setRefresh] = useState(0);
-  const [tagRevision, setTagRevision] = useState(0);
-  const refresh = pageRefresh + tagRevision;
+  const [metadataRevision, setMetadataRevision] = useState(0);
+  const refresh = pageRefresh + metadataRevision;
   const gallery = useMemo(() => ({ workspaceId, libraryId: library?.id }), [workspaceId, library?.id]);
-  const tagScope = useRef<typeof gallery | null>(null);
+  const editScope = useRef<typeof gallery | null>(null);
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
   const [loading, setLoading] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -107,7 +107,7 @@ export function AssetLibrary({
   const grid = useRef<HTMLDivElement>(null);
   const editFocus = useRef<{ workspaceId: string; libraryId: string; assetId: number } | null>(null);
   const after = cursors[cursors.length - 1];
-  // Tag readbacks keep this page's tiles mounted. A different request must
+  // Metadata readbacks keep this page's tiles mounted. A different request must
   // never display a previous page, including when an earlier filter returns.
   const page = useMemo(() => ({
     invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh,
@@ -143,18 +143,18 @@ export function AssetLibrary({
 
   // A pending save may outlive its tile, but it must not refresh a different gallery.
   useLayoutEffect(() => {
-    tagScope.current = gallery;
-    return () => { tagScope.current = null; };
+    editScope.current = gallery;
+    return () => { editScope.current = null; };
   }, [gallery]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh explicitly reloads the current page after import or retry.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listing and previews are snapshots at the start of a readback, not triggers.
   useEffect(() => {
     const { invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly } = page;
     let current = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     setError("");
-    setPreviews({});
+    if (!listing) setPreviews({});
     const request = (value: Record<string, unknown>) =>
       invoke("visual_assets_control", { workspaceId, request: value });
     async function load(attempt = 0) {
@@ -173,6 +173,17 @@ export function AssetLibrary({
           setCursors([0]);
           return;
         }
+        // Only a same-page readback has a listing here. Keep decoded thumbnails
+        // for unchanged assets so a pending edit cannot dismiss the viewer.
+        const retained: typeof previews = {};
+        if (listing && listing.libraryId === result.libraryId) {
+          // Referenced originals still require the host's source checks.
+          const digests = new Map(listing.page.assets.filter(asset => !asset.referenced).map(asset => [asset.id, asset.digest]));
+          for (const { id, digest, referenced } of result.page.assets) {
+            if (!referenced && digest && digests.get(id) === digest && previews[id]?.url) retained[id] = previews[id];
+          }
+        }
+        setPreviews(retained);
         setLoadedPage({ page, data: result });
         setLoadedLibrary({
           workspaceId,
@@ -184,6 +195,7 @@ export function AssetLibrary({
         // One preview at a time keeps browser interaction ahead of prefetching.
         for (const asset of result.page.assets) {
           if (!current) return;
+          if (retained[asset.id]) continue;
           const preview = { url: "", message: "Preview unavailable" };
           try {
             const ticket = (await request({
@@ -241,9 +253,12 @@ export function AssetLibrary({
       workspaceId,
       request: { kind: "changeCollections", libraryId: listing.libraryId, edit },
     });
+    if (gallery !== editScope.current) return;
     if (edit.kind === "delete" && edit.id === collectionId) {
       setCollectionId("");
       reloadLibrary();
+    } else if (edit.kind === "membership") {
+      setMetadataRevision(value => value + 1);
     } else {
       setRefresh((value) => value + 1);
     }
@@ -409,6 +424,7 @@ export function AssetLibrary({
       )}
       <details className="visual-assets-tool"><summary>{t("Collections")}{collectionId && " · "+(listing?.collections?.find(c=>c.id===collectionId)?.name??"")}</summary>
       <CollectionToolbar
+        key={JSON.stringify([workspaceId, library?.id])}
         collections={listing?.collections ?? []}
         selected={collectionId}
         disabled={busy || backupBusy || !listing}
@@ -552,7 +568,7 @@ export function AssetLibrary({
                     tags,
                   },
                 });
-                if (gallery === tagScope.current) setTagRevision(value => value + 1);
+                if (gallery === editScope.current) setMetadataRevision(value => value + 1);
               }}
               onSaved={(restoreEditFocus) => {
                 if (restoreEditFocus) {
