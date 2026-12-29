@@ -1,12 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { t } from "@zicode/studio-sdk";
-import { isImeComposing } from "@zicode/studio-sdk";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isImeComposing, t } from "@zicode/studio-sdk";
 import { OutfitImagePreview } from "./OutfitImagePreview";
 import type { Invoke } from "./AssetLibrary";
 
 type Model = { provider: string; model: string; name: string; endpoint: string };
 type Hit = { id: number; name: string; matched: string[] };
 type RankingInput = { query: string; concepts: string[] };
+type SearchResult = {
+  concepts: string[];
+  matches: Hit[];
+  started: number;
+  modelMs?: number;
+  localMs: number;
+};
+
+function SearchTiming({ result }: { result: SearchResult }) {
+  const [totalMs, setTotalMs] = useState(0);
+  // Stop at the DOM commit for this result, before any optional thumbnail request.
+  useLayoutEffect(() => {
+    setTotalMs(performance.now() - result.started);
+  }, [result]);
+  return (
+    <details className="ui-muted">
+      <summary>{t("Time to results")} · {Math.round(totalMs)} ms</summary>
+      {result.modelMs !== undefined && <>
+        <p>{t("Model request")} · {Math.round(result.modelMs)} ms</p>
+        <p>{t("Includes time waiting for confirmation. Model service time is unavailable.")}</p>
+      </>}
+      <p>{t("Local ranking")} · {Math.round(result.localMs)} ms</p>
+    </details>
+  );
+}
 
 export function SemanticSearch({
   invoke,
@@ -16,7 +40,7 @@ export function SemanticSearch({
 }: {
   invoke: Invoke;
   workspaceId: string;
-  sceneId: string;
+  sceneId?: string;
   libraryId: string;
 }) {
   const [models, setModels] = useState<Model[]>([]);
@@ -24,7 +48,7 @@ export function SemanticSearch({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ concepts: string[]; matches: Hit[] } | null>(null);
+  const [result, setResult] = useState<SearchResult | null>(null);
   const [pendingRanking, setPendingRanking] = useState<RankingInput | null>(null);
 
   const [preview, setPreview] = useState<Hit | null>(null);
@@ -32,7 +56,7 @@ export function SemanticSearch({
   useEffect(() => () => { lifecycle.current += 1; }, []);
   const composing = useRef(false);
   const reviewOnRelease = useRef(false);
-  const hasSearchInput = selected !== "" && query.trim().length > 0;
+  const hasSearchInput = query.trim().length > 0;
   const canReview = !busy && hasSearchInput;
   const request = useCallback(
     (value: Record<string, unknown>) =>
@@ -40,7 +64,9 @@ export function SemanticSearch({
     [invoke, workspaceId],
   );
   async function perform(load: boolean) {
-    if (busy) return;
+    if (busy || (load && !sceneId)) return;
+    const started = performance.now();
+    let modelMs: number | undefined;
     const epoch = lifecycle.current;
     const current = () => lifecycle.current === epoch;
     let ranking = load ? null : pendingRanking;
@@ -62,34 +88,44 @@ export function SemanticSearch({
         if (!response.models.length) setError(t("No search models are configured for this scene."));
         return;
       }
+      if (!ranking && !selected) ranking = { query: query.trim(), concepts: [] };
       if (!ranking) {
         const model = models[Number(selected)];
         const phrase = query.trim();
-        if (!model || !selected || !phrase) return;
+        if (!sceneId || !model || !phrase) return;
         const response = (await request({
           kind: "queryModel",
           sceneId,
           action: { kind: "expand", query: phrase, provider: model.provider, model: model.model },
         })) as { cancelled?: boolean; concepts: string[] };
         if (!current() || response.cancelled) return;
+        modelMs = performance.now() - started;
+        if (!Array.isArray(response.concepts)) throw Error("invalid_concepts");
         ranking = { query: phrase, concepts: response.concepts };
-        // Cancellation keeps the previous review. A new ranking supersedes it even if it fails.
-        setPreview(null);
-        setResult(null);
       }
+      // Cancelling model review keeps the previous result. Ranking always replaces it.
+      setPreview(null);
+      setResult(null);
+      const localStart = performance.now();
       const page = (await request({
         kind: "searchConcepts",
         libraryId,
         ...ranking,
       })) as { matches: Hit[] };
       if (!current()) return;
+      const localMs = performance.now() - localStart;
+      if (!Array.isArray(page.matches)) throw Error("invalid_matches");
       setPendingRanking(null);
-      setResult({ concepts: ranking.concepts, matches: page.matches });
+      setResult({ concepts: ranking.concepts, matches: page.matches, started, localMs, modelMs });
     } catch (e) {
       if (!current()) return;
+      setPreview(null);
+      setResult(null);
       if (ranking) {
         setPendingRanking(ranking);
-        setError(t("Local search could not finish. Retry using the terms already returned by the model."));
+        setError(t(selected
+          ? "Local search could not finish. Retry using the terms already returned by the model."
+          : "Local search could not finish. Try again on this device."));
         return;
       }
       setError(
@@ -109,20 +145,18 @@ export function SemanticSearch({
   return (
     <details className="visual-assets-tool visual-assets-search-results">
       <summary>{t("Semantic search")}</summary>
-      <p>
-        {t(
-          "Send a search phrase to the selected model, then rank matching filenames and labels on this device.",
-        )}
-      </p>
+      <p>{t(selected
+        ? "Send a search phrase to the selected model, then rank matching filenames and labels on this device."
+        : "Search filenames and saved labels across this library without sending the phrase to a model. OCR text is not indexed automatically.")}</p>
       <div className="ui-toolbar">
-        <button
+        {sceneId && <button
           type="button"
           className="ui-button"
           aria-disabled={busy || undefined}
           onClick={() => void perform(true)}
         >
           {t("Load search models")}
-        </button>
+        </button>}
         {models.length > 0 && (
           <select
             className="ui-input"
@@ -137,7 +171,7 @@ export function SemanticSearch({
               setResult(null);
             }}
           >
-            <option value="">{t("Select a model")}</option>
+            <option value="">{t("On this device only")}</option>
             {models.map((m, i) => (
               <option key={JSON.stringify([m.provider, m.model])} value={String(i)}>
                 {m.provider} · {m.name} · {m.endpoint}
@@ -185,14 +219,14 @@ export function SemanticSearch({
           aria-disabled={busy || undefined}
           onClick={reviewSearch}
         >
-          {t(pendingRanking ? "Retry local search" : "Review model search")}
+          {t(pendingRanking ? "Retry local search" : selected ? "Review model search" : "Search on this device")}
         </button>
       </div>
       {busy && <p role="status">{t("Loading...")}</p>}
       {error && <p role="alert">{error}</p>}
       {result && (
         <div>
-          <p>{result.concepts.join(" · ")}</p>
+          {result.concepts.length > 0 && <p>{result.concepts.join(" · ")}</p>}
           {result.matches.length ? (
             <ol>
               {result.matches.map((hit) => (
@@ -207,6 +241,7 @@ export function SemanticSearch({
           ) : (
             <p>{t("No matching assets")}</p>
           )}
+          <SearchTiming result={result} />
         </div>
       )}
       {result && preview && (

@@ -41,6 +41,7 @@ export interface Asset {
   creationJobId?:string;
 }
 interface Listing {
+  localSearchAvailable?: boolean;
   duplicateReviewAvailable?: boolean;
   libraryId: string;
   collections?: Collection[];
@@ -66,6 +67,7 @@ export function AssetLibrary({
   const [loadedLibrary, setLoadedLibrary] = useState<{
     workspaceId: string;
     id: string;
+    localSearchAvailable: boolean;
     contactSheetAvailable: boolean;
     charactersAvailable: boolean;
   } | null>(null);
@@ -188,6 +190,7 @@ export function AssetLibrary({
         setLoadedLibrary({
           workspaceId,
           id: result.libraryId,
+          localSearchAvailable: result.localSearchAvailable === true,
           contactSheetAvailable: Boolean(result.contactSheetAvailable),
           charactersAvailable: Boolean(result.charactersAvailable),
         });
@@ -413,11 +416,11 @@ export function AssetLibrary({
           <DuplicateReview isolated={isolated} key={JSON.stringify([workspaceId, library.id, refresh])}
             invoke={invoke} workspaceId={workspaceId} libraryId={library.id} />
         )}
-      {!isolated && sceneId && library && (
+      {library && (library.localSearchAvailable || (!isolated && sceneId)) && (
         <SemanticSearch
-          key={JSON.stringify([workspaceId, sceneId, library.id])}
+          key={JSON.stringify([workspaceId, sceneId, library.id, isolated])}
           invoke={invoke}
-          sceneId={sceneId}
+          sceneId={isolated ? undefined : sceneId}
           workspaceId={workspaceId}
           libraryId={library.id}
         />

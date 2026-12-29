@@ -4,6 +4,7 @@ import type { Collection, CollectionEdit } from "../src/Collections";
 export type LibraryRequest =
   | { kind: "addPreview"; name: string; base64: string; seed?: number }
   | { kind: "list"; after: number; query?: string; tag?: string; collectionId?: string; duplicatesOnly?: boolean }
+  | { kind: "searchConcepts"; libraryId: string; query: string; concepts: string[] }
   | { kind: "preview"; libraryId: string; assetId: number; revision: number }
   | { kind: "readPreview"; handle: string }
   | { kind: "setTags"; libraryId: string; assetId: number; tags: string[]; previous: string[] }
