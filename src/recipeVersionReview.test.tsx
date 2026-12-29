@@ -86,10 +86,20 @@ it("retires the old review and cancels its token before a delayed version read c
   expect(actions("confirm")).toEqual([]);
 });
 
-it.each(["rejection", "wrong version"])("clears stale generation after %s and recovers on explicit retry", async failure => {
+it.each([
+  { reason: "rejection", reply: null },
+  { reason: "wrong version", reply: inputs(1) },
+  ...Object.entries({
+    identityVersion: 2, appearanceVersion: 4, styleVersion: 3, referenceSetId: 8,
+    prompt: "Different", negativePrompt: "Different", settingsJson: '{"seed":18446744073709551615}',
+  }).map(([field, value]) => ({
+    reason: "same version with different " + field,
+    reply: { ...inputs(2), recipe: { version: 2, draft: { ...draft, [field]: value } } },
+  })),
+])("clears stale generation after $reason and recovers on explicit retry", async ({ reply }) => {
   const { readSecond, actions } = await setup(async () => {
-    if (failure === "rejection") throw Error("Read failed");
-    return inputs(1);
+    if (!reply) throw Error("Read failed");
+    return reply;
   });
   await waitFor(() => expect(version(2).disabled).toBe(false));
   expectNoReview();
