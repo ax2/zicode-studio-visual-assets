@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
 import { AssetCollectionPicker, CollectionToolbar } from "./Collections";
@@ -14,6 +14,67 @@ const search = () => screen.getByRole<HTMLInputElement>("searchbox", { name: "Se
 const gallery = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Filter by collection" });
 const item = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose a collection for 岛.png" });
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
+
+it.each([true, false])("keeps membership filters and a sibling tag draft after removal (isolated %s)", async isolated => {
+  let member = true;
+  const writes: unknown[] = [];
+  const invoke: Invoke = async (_, args) => {
+    const req = args.request as { kind: string; edit?: unknown };
+    if (req.kind === "backupStatus") return { job: null };
+    if (req.kind === "changeCollections") {
+      writes.push(req.edit);
+      member = false;
+      return {};
+    }
+    if (req.kind === "list") return { libraryId: "one", collections, page: { next: null, assets: [
+      { id: 7, name: "岛.png", digest: "7", collectionIds: member ? [target.id] : [] },
+      { id: 8, name: "海.png", digest: "8" },
+    ] } };
+    throw Error("no_preview");
+  };
+  render(<AssetLibrary isolated={isolated} workspaceId="local" invoke={invoke} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit tags for 海.png" }));
+  const draft = screen.getByRole("textbox", { name: "Tags separated by commas" });
+  change(draft, "晚霞，海岸");
+  fireEvent.click(button("Find collections for 岛.png"));
+  const field = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search collections for 岛.png" });
+  change(field, "Summer-31");
+  fireEvent.click(screen.getByLabelText("Only collections containing this image"));
+  fireEvent.click(button("Remove from collection"));
+  await screen.findByText("No matching collections.");
+  expect(writes).toEqual([{ kind: "membership", assetId: 7, id: target.id, member: false }]);
+  expect(field.isConnected && draft.isConnected).toBe(true);
+  expect(field.value).toBe("Summer-31");
+  expect(item().disabled).toBe(true);
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(item().value).toBe(target.id);
+  expect(within(item()).getByRole("option", { name: target.name })).toBeTruthy();
+});
+
+it.each(["workspace", "library"])("drops the old collection form and ignores late writes on %s change", async scope => {
+  let libraryId = "one";
+  let finish!: () => void;
+  const read = vi.fn(() => ({ libraryId, collections, page: { assets: [], next: null } }));
+  const invoke: Invoke = async (_, args) => {
+    if ((args.request as { kind: string }).kind === "list") return read();
+    return new Promise<void>(resolve => { finish = resolve; });
+  };
+  const app = (id: string) => <AssetLibrary isolated workspaceId={id} invoke={invoke} />;
+  const view = render(app("first"));
+  await screen.findByText("Import an image to start your visual library.");
+  fireEvent.click(screen.getByText("Collections", { selector: "summary" }));
+  change(search(), "Summer-31");
+  fireEvent.click(button("New collection"));
+  change(screen.getByLabelText("Collection name"), "private draft");
+  fireEvent.click(button("Save collection"));
+  if (scope === "workspace") view.rerender(app("second"));
+  else { libraryId = "two"; fireEvent.click(button("Refresh")); }
+  await screen.findByText("Import an image to start your visual library.");
+  expect(screen.queryByLabelText("Collection name")).toBeNull();
+  expect(search().value).toBe("");
+  await act(async () => finish());
+  expect(read).toHaveBeenCalledTimes(2);
+});
 
 it("narrows existing names locally without selecting a result, reloading the gallery or writing", async () => {
   const invoke = vi.fn<Invoke>(async (_, args) => {
