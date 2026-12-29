@@ -395,7 +395,7 @@ export function AssetLibrary({
       )}
       <div className="visual-assets-toolstrip">
         {library && listing?.duplicateReviewAvailable && !backupBusy && (
-          <DuplicateReview key={JSON.stringify([workspaceId, library.id, refresh])}
+          <DuplicateReview isolated={isolated} key={JSON.stringify([workspaceId, library.id, refresh])}
             invoke={invoke} workspaceId={workspaceId} libraryId={library.id} />
         )}
       {!isolated && sceneId && library && (
@@ -479,7 +479,7 @@ export function AssetLibrary({
         </p>
       )}
       <ContactSheet key={JSON.stringify(["contact-sheet", workspaceId, library?.id])} invoke={invoke} workspaceId={workspaceId}
-        libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
+        isolated={isolated} libraryId={library?.contactSheetAvailable ? library.id : undefined} disabled={busy || backupBusy || !listing}>
       <div className="visual-assets-grid" ref={grid}>
         <TagDrafts key={JSON.stringify([workspaceId, library?.id])}>
         {listing?.page.assets.map((asset) => (

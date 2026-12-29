@@ -1,17 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import type { Asset, Invoke } from "./AssetLibrary";
-import { referenceMessage } from "./ReferenceSource";
+import { DuplicateReviewResults, type Copy, type Report } from "./DuplicateReviewResults";
 
-type Props = { invoke: Invoke; workspaceId: string; libraryId: string };
-type Copy = {
-  id: number;
-  name: string;
-  location: string;
-  labels: string[];
-  problem: string | null;
-};
-type Report = { groups: Copy[][]; unavailable: Copy[] };
+type Props = { invoke: Invoke; workspaceId: string; libraryId: string; isolated?: boolean };
 
 async function scan(
   { invoke, workspaceId, libraryId }: Props,
@@ -52,7 +44,7 @@ async function scan(
       const labels = [
         ...new Set([
           ...(item.tags ?? []),
-          ...(item.previewLabels ?? []),
+          ...(item.previewLabels ?? []).map(label => t(label)),
           ...(item.vision?.filter((v) => v.approved).flatMap((v) => v.labels) ?? []),
         ]),
       ];
@@ -76,54 +68,11 @@ async function scan(
   return { groups: Array.from(matches.values()), unavailable };
 }
 
-function Copies({ items, title }: { items: Copy[]; title: string }) {
-  const [open, setOpen] = useState(false);
-  const [limit, setLimit] = useState(50);
-  return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <bdi>{title}</bdi>
-      </summary>
-      {open && (
-        <ul className="asset-copy-list">
-          {items.slice(0, limit).map((copy) => (
-            <li key={copy.id}>
-              <div>
-                <strong>
-                  <bdi>{copy.name}</bdi>
-                </strong>{" "}
-                · #{copy.id}
-                <div>
-                  <bdi>{copy.location}</bdi>
-                </div>
-                {copy.problem && (
-                  <strong>
-                    {t(referenceMessage(copy.problem, "The source image could not be opened."))}
-                  </strong>
-                )}
-              </div>
-              <div>{copy.labels.length ? copy.labels.join(" · ") : t("No annotations")}</div>
-            </li>
-          ))}
-          {items.length > limit && (
-            <li>
-              <button type="button" className="ui-button" onClick={() => setLimit(limit + 50)}>
-                {t("Show more copies")}
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
-    </details>
-  );
-}
-
 export function DuplicateReview(props: Props) {
   const active = useRef<AbortController | null>(null);
   const [state, setState] = useState<"idle" | "running" | "cancelled" | "failed">("idle");
   const [count, setCount] = useState(0);
   const [report, setReport] = useState<Report>();
-  const [limit, setLimit] = useState(20);
   useEffect(() => () => active.current?.abort(), []);
 
   function cancel() {
@@ -138,7 +87,6 @@ export function DuplicateReview(props: Props) {
     active.current = controller;
     setState("running");
     setCount(0);
-    setLimit(20);
     setReport(undefined);
     try {
       const result = await scan(props, controller.signal, setCount);
@@ -161,9 +109,9 @@ export function DuplicateReview(props: Props) {
     >
       <summary>{t("Review duplicate images")}</summary>
       <p>
-        {t(
-          "Groups use original import hashes across the library. Unavailable copies are flagged. No files are changed.",
-        )}
+        {props.isolated
+          ? t("Demo groups use matching thumbnails and simulated sources. Originals are not checked.")
+          : t("Groups use original import hashes across the library. Unavailable copies are flagged. No files are changed.")}
       </p>
       <div className="ui-toolbar">
         {state === "running" ? (
@@ -172,13 +120,15 @@ export function DuplicateReview(props: Props) {
           </button>
         ) : (
           <button type="button" className="ui-button ui-button--primary" onClick={start}>
-            {t("Check originals")}
+            {props.isolated ? t("Check thumbnails") : t("Check originals")}
           </button>
         )}
         <span role="status">
           {state === "running" && t("Checked {count} entries").replace("{count}", String(count))}
           {state === "cancelled" && t("Scan cancelled.")}
-          {state === "failed" && t("Could not finish checking originals. Retry the scan.")}
+          {state === "failed" && (props.isolated
+            ? t("Could not check thumbnails. Retry the scan.")
+            : t("Could not finish checking originals. Retry the scan."))}
           {report &&
             t("{groups} groups · {count} entries · {missing} unavailable")
               .replace("{groups}", String(report.groups.length))
@@ -186,37 +136,7 @@ export function DuplicateReview(props: Props) {
               .replace("{missing}", String(report.unavailable.length))}
         </span>
       </div>
-      {report && (
-        <>
-          {report.unavailable.length > 0 && (
-            <Copies
-              items={report.unavailable}
-              title={t("Unavailable originals") + " · " + report.unavailable.length}
-            />
-          )}
-          {report.groups.slice(0, limit).map((group) => (
-            <Copies
-              key={group[0].id}
-              items={group}
-              title={
-                group[0].name +
-                " · " +
-                group.length +
-                " · " +
-                t("{count} annotated").replace(
-                  "{count}",
-                  String(group.filter((copy) => copy.labels.length).length),
-                )
-              }
-            />
-          ))}
-          {report.groups.length > limit && (
-            <button type="button" className="ui-button" onClick={() => setLimit(limit + 20)}>
-              {t("Show more groups")}
-            </button>
-          )}
-        </>
-      )}
+      {report && report.groups.length > 0 && <DuplicateReviewResults report={report} isolated={props.isolated} />}
     </details>
   );
 }

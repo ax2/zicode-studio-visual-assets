@@ -3,27 +3,38 @@ import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
 import type { OutfitInput } from "../src/outfit-types";
 import { memory, native, type LibraryRequest } from "./library";
+import { duplicateDemo } from "./duplicateDemo";
 import { chooseImages, examples, thumbnail } from "./previews";
+import { contactSheet, type ContactRequest } from "./contactSheet";
+import { relinkDemo } from "./relinkDemo";
 
 const persistent = import.meta.env.MODE === "native";
-const library = persistent ? native : memory();
-const zh = new URLSearchParams(location.search).get("lang") !== "en";
+const params = new URLSearchParams(location.search);
+const scenario = persistent ? null : params.get("demo");
+const base = persistent ? native : memory();
+const demo = scenario === "relink" ? relinkDemo(base, examples()) : undefined;
+const library = scenario === "duplicates" ? duplicateDemo(base) : demo?.library ?? base;
+const zh = params.get("lang") !== "en";
 setLocale(zh ? "zh-CN" : "en");
 document.documentElement.lang = zh ? "zh-CN" : "en";
 const language = document.querySelector<HTMLAnchorElement>("#language")!;
-language.href = zh ? "?lang=en" : "?lang=zh-CN";
+params.set("lang", zh ? "en" : "zh-CN");
+language.href = "?" + params;
 language.textContent = zh ? "English" : "简体中文";
 document.querySelector("#mode")!.textContent = [
   persistent ? "Rust · SQLite" : zh ? "内存模式" : "Memory",
-  zh ? "离线调试 · 只存缩略图，不调用模型" : "Offline · Thumbnails only, no model requests",
+  demo ? (zh ? "模拟目录 · 仅更新示例引用" : "Synthetic folders · Sample references only")
+    : zh ? "离线调试 · 只存缩略图，不调用模型" : "Offline · Thumbnails only, no model requests",
 ].join(" / ");
 
 const workspaceId = "dev-visual-assets";
 const settings = { baseUrl:"", model:"Offline preview", requiresKey:false, size:"1024x1024", quality:"auto" };
 const invoke: Invoke = async (command, args) => {
   if (command !== "visual_assets_control" || args.workspaceId !== workspaceId) throw Error("invalid_scope");
-  const request = args.request as Exclude<LibraryRequest, {kind:"addPreview"}> | {kind:"import"|"importBatch"} |
+  const request = args.request as Exclude<LibraryRequest, {kind:"addPreview"}> | ContactRequest | {kind:"import"|"importBatch"} |
     {kind:"creation"; action:{kind:string;input:OutfitInput}};
+  if (request.kind === "contactSheet") return contactSheet(library, request, zh);
+  if (request.kind === "list") return { ...await library(request) as object, contactSheetAvailable: true };
   if (request.kind === "creation") {
     const {action} = request;
     const {libraryId} = await library({kind:"list",after:0}) as {libraryId:string};
@@ -63,7 +74,8 @@ const invoke: Invoke = async (command, args) => {
 
 const container = document.querySelector<HTMLElement>("#app")!;
 async function start() {
-  for (const sample of examples()) await library({kind:"addPreview",...sample});
+  if (demo) await demo.seed();
+  else for (const sample of examples()) await library({kind:"addPreview",...sample});
   const app = setupVisualAssetsApp({invoke,isolated:true,getTarget:()=>({workspaceId})});
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());

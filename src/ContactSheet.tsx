@@ -1,8 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { t } from "@zicode/studio-sdk";
 import type { Invoke } from "./AssetLibrary";
-
-type Source = { id: number; name: string };
+import { SheetOrder, type SheetItem as Source } from "./SheetOrder";
 type Preview = { base64: string; digest: string };
 const limit = 16;
 const Sheet = createContext<{
@@ -33,8 +32,8 @@ function message(error: unknown) {
   return t("Could not prepare or save the contact sheet. Try again.");
 }
 
-export function ContactSheet({ invoke, workspaceId, libraryId, disabled, children }: {
-  invoke: Invoke; workspaceId: string; libraryId?: string; disabled: boolean; children: ReactNode;
+export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolated, children }: {
+  invoke: Invoke; workspaceId: string; libraryId?: string; disabled: boolean; isolated?: boolean; children: ReactNode;
 }) {
   const [active, setActive] = useState(false);
   const [items, setItems] = useState<Source[]>([]);
@@ -58,7 +57,7 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, childre
       } }) as Preview & { saved?: boolean; cancelled?: boolean };
       if (save) {
         if (!result.saved && !result.cancelled) throw Error();
-        setNotice(result.saved ? t("Contact sheet saved.") : t("Save cancelled."));
+        setNotice(result.saved ? (isolated ? t("Contact sheet download started.") : t("Contact sheet saved.")) : t("Save cancelled."));
       } else {
         if (!result.base64 || !result.digest) throw Error();
         setPreview(result);
@@ -82,19 +81,17 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, childre
           <span>{items.length} / {limit}</span>
           <button type="button" className="ui-button" disabled={locked || !items.length} onClick={() => change([])}>{t("Clear selection")}</button>
           <button type="button" className="ui-button ui-button--primary" disabled={locked || !items.length}
-            onClick={() => void run(!!preview)}>{preview ? t("Save PNG as…") : t("Preview contact sheet")}</button>
+            onClick={() => void run(!!preview)}>{preview ? (isolated ? t("Download sheet PNG") : t("Save PNG as…")) : t("Preview contact sheet")}</button>
         </>}
       </div>
       {active && <>
         <span>{t("Choose up to 16 images in order. The PNG includes numbers only, without filenames or paths.")}</span>
-        {items.length > 0 && <div className="ui-toolbar">
-          {items.map(({ id, name }, index) => <button type="button" className="ui-button ui-button--secondary"
-            key={id} disabled={locked} title={t("Remove from sheet") + " · " + name}
-            onClick={() => change(items.filter(item => item.id !== id))}>
-            <bdi>{index + 1} · {name}</bdi> ×
-          </button>)}
+        {items.length > 0 && <div className="visual-sheet-review">
+          <div>
+            <SheetOrder items={items} locked={locked} change={change} />
+          </div>
+          {preview && <img src={"data:image/png;base64," + preview.base64} alt={t("Contact sheet preview")} />}
         </div>}
-        {preview && <img src={"data:image/png;base64," + preview.base64} alt={t("Contact sheet preview")} />}
         <span role="status">{pending ? t("Preparing contact sheet…") : notice}</span>
       </>}
     </section>
