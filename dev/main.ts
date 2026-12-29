@@ -1,4 +1,4 @@
-import { loadStudioSettings, addStudioSettingsButton } from "../sdk/standalone-settings";
+import { loadStudioSettings, showStudioSettings } from "../sdk/standalone-settings";
 import { setLocale } from "@zicode/studio-sdk";
 import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
@@ -84,7 +84,7 @@ const container = document.querySelector<HTMLElement>("#app")!;
 async function start() {
   if (demo) await demo.seed();
   else for (const sample of examples()) await library({kind:"addPreview",...sample});
-  const app = setupVisualAssetsApp({invoke,isolated:true,getTarget:()=>({workspaceId})});
+  const app = setupVisualAssetsApp({invoke,isolated:true,showSharedSettings:showStudioSettings,getTarget:()=>({workspaceId})});
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());
 }
@@ -106,6 +106,3 @@ void (recipeMode ? startRecipes() : start()).catch(() => {
   }
   container.textContent = zh ? "无法打开调试素材库，请检查调试目录和原生宿主。" : "Check the sandbox directory and native host.";
 });
-
-const removeSettings = addStudioSettingsButton(document.querySelector("#shell")!);
-import.meta.hot?.dispose(removeSettings);
