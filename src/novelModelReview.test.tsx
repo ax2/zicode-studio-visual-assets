@@ -187,6 +187,17 @@ it("keeps a mismatched archive hidden and compares the verified retry with the s
   expect(request.mock.calls).toEqual(Array(2).fill([{ kind: "modelSource", id: "restored" }]));
 });
 
+it("keeps entire changed English words when the suggestion and edit share letters", async () => {
+  const request = vi.fn<CharacterRequest>(async () => ({
+    source: { plan, result: { text: "A blue coat" } },
+  }));
+  render(<ArchivedSuggestion id="draft" evidence={evidence} text="A blonde coat" request={request} disabled={false} />);
+  fireEvent.click(screen.getByText("View archived model source"));
+  fireEvent.click(await screen.findByText("Compare changes"));
+  expect(screen.getByText("blue", { selector: "del" })).toBeTruthy();
+  expect(screen.getByText("blonde", { selector: "ins" })).toBeTruthy();
+});
+
 it("reads archived evidence without a model job or chapter access", async () => {
   const request = vi.fn<CharacterRequest>(async () => ({
     source: { plan, result: { text: "Archived original" } },

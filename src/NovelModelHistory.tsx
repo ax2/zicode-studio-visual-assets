@@ -48,6 +48,11 @@ function ChangedPassage({ original, text }: Comparison) {
   while (start < limit && before[start] === after[start]) start++;
   let end = 0;
   while (end < limit - start && before.at(-1 - end) === after.at(-1 - end)) end++;
+  // Include shared letters when an edit starts or ends inside a Latin word.
+  const insideWord = (parts: string[], index: number) =>
+    /^\p{Script=Latin}/u.test(parts[index - 1] ?? "") && /^\p{Script=Latin}/u.test(parts[index] ?? "");
+  while (start && (insideWord(before, start) || insideWord(after, start))) start--;
+  while (end && (insideWord(before, before.length - end) || insideWord(after, after.length - end))) end--;
   const passage = (parts: string[]) => parts.slice(start, parts.length - end).join("");
   const removed = passage(before);
   const added = passage(after);
