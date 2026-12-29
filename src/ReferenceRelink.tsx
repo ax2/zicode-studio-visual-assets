@@ -12,6 +12,23 @@ type Props = {
   onUpdated: (count: number) => void;
 };
 
+// A preview can omit unavailable targets, but cannot add targets or offer
+// ambiguous choices. Validate the complete batch before showing any paths.
+function validPreview(plan: Plan, assets: Props["assets"]) {
+  if (!Array.isArray(plan.files) || !Array.isArray(plan.rows)) return false;
+  const remaining = new Set(assets.map(asset => asset.id));
+  for (const row of plan.rows) {
+    if (!row || !remaining.delete(row.asset) || typeof row.previous !== "string") return false;
+    if (!Array.isArray(row.matches) || new Set(row.matches).size !== row.matches.length) return false;
+    for (const index of row.matches) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= plan.files.length) return false;
+      const path = plan.files[index];
+      if (typeof path !== "string" || !path.trim()) return false;
+    }
+  }
+  return true;
+}
+
 export function ReferenceRelink({ assets, ...props }: Props) {
   const targets = assets.filter(item => item.referenced && !item.archivedReference);
   if (!targets.length) return null;
@@ -58,13 +75,18 @@ function RelinkSession({ invoke, workspaceId, libraryId, assets, disabled, onUpd
     try {
       const result = await request(action);
       if (operation === "preview" && !result.cancelled) {
+        if (typeof result.token !== "string" || !result.token.trim()) throw Error("missing preview token");
         const release = () => void request({ operation: "cancel", token: result.token }).catch(() => {});
         if (!active.current) return release();
+        if (!validPreview(result, assets)) {
+          release();
+          throw Error("invalid reference preview");
+        }
         discard.current = release;
         setPlan(result);
       }
       if (operation === "apply" && active.current) {
-        if (result.updated !== choices.length) throw Error("unexpected count");
+        if (result.cancelled || result.updated !== choices.length) throw Error("unconfirmed reconnection");
         onUpdated(choices.length);
       }
     } catch {
