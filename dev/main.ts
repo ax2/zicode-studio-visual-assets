@@ -40,7 +40,9 @@ const invoke: Invoke = async (command, args) => {
   const request = args.request as Exclude<LibraryRequest, {kind:"addPreview"}> | ContactRequest | {kind:"import"|"importBatch"} |
     {kind:"creation"; action:{kind:string;input:OutfitInput}};
   if (request.kind === "contactSheet") return contactSheet(library, request, zh);
-  if (request.kind === "list") return { ...await library(request) as object, contactSheetAvailable: true };
+  if (request.kind === "list") return {
+    ...await library(request) as object, contactSheetAvailable: true, localSearchAvailable: persistent,
+  };
   if (request.kind === "creation") {
     const {action} = request;
     const {libraryId} = await library({kind:"list",after:0}) as {libraryId:string};

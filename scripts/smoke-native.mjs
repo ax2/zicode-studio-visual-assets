@@ -88,6 +88,29 @@ try {
     await checkPhrase("tag added", [assetId]);
     assert.ok((await call({ ...edit, previous: tagged, tags: original })).data);
     await checkPhrase("tag removed", []);
+
+    // Eight catalog rows share one tiny PNG. This checks the actual local index
+    // independently of model expansion or recognition quality.
+    const added = [];
+    for (const name of ["云海日出.png", "山顶日出.png", "海湾.png", "账单.png", "备份.png", "海湾.png"]) {
+      const { data } = await call({ ...image, name });
+      added.push(data.assetId);
+    }
+    const [sunrise, mountain, cove, bill, backup, copy] = added;
+    await call({ ...edit, assetId: backup, previous: [], tags: ["账单"] });
+    assert.equal((await call(list)).data.page.assets.length, 8);
+    for (const [query, expected] of [
+      ["云海", [assetId, sunrise]],
+      ["日出", [sunrise, mountain]],
+      ["海湾", [cove, copy]],
+      ["账单", [bill, backup]],
+      ["天空", [assetId]],
+      [phrase, []],
+    ]) {
+      await checkSearch("8 synthetic records", "local ranking", {
+        kind: "searchConcepts", libraryId, query, concepts: [],
+      }, expected);
+    }
   });
   console.log("Verified preview persistence, duplicate search, tags, collections, scope and stale-write checks");
 } finally {

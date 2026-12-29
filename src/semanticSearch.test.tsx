@@ -1,9 +1,94 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SemanticSearch } from "./SemanticSearch";
+import { AssetLibrary, type Invoke } from "./AssetLibrary";
 
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (s: string) => s }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it.each([true, false])("ranks the phrase without contacting a model and resets timing on edits (isolated %s)", async isolated => {
+  let clock = 100;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  const invoke = vi.fn<Invoke>(async (_, args) => {
+    const request = args.request as { kind: string; query: string };
+    if (request.kind === "list") return {
+      libraryId: "lib", localSearchAvailable: isolated, page: { assets: [], next: null },
+    };
+    if (request.kind === "backupStatus") return { job: null };
+    if (request.kind !== "searchConcepts") throw Error("Unexpected request");
+    clock += request.query === "天空" ? 12 : 7;
+    return { matches: request.query === "天空" ? [{ id: 1, name: "云海.png", matched: ["天空"] }] : [] };
+  });
+  render(<AssetLibrary workspaceId="w" sceneId="scene" isolated={isolated} invoke={invoke} />);
+  fireEvent.click(await screen.findByText("Semantic search"));
+  expect(Boolean(screen.queryByText("Load search models"))).toBe(!isolated);
+  const field = screen.getByLabelText("Search phrase");
+  invoke.mockClear();
+  fireEvent.change(field, { target: { value: " 天空 " } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.keyUp(field, { key: "Enter" });
+  await screen.findByText("云海.png");
+  expect(screen.getByText("Local ranking · 12 ms")).toBeTruthy();
+  expect(screen.getByText("Time to results · 12 ms")).toBeTruthy();
+  expect(screen.queryByText(/Model request ·/)).toBeNull();
+  fireEvent.change(field, { target: { value: "设备巡检记录" } });
+  expect(screen.queryByText(/Time to results/)).toBeNull();
+  fireEvent.click(screen.getByText("Search on this device"));
+  await screen.findByText("No matching assets");
+  expect(screen.getByText("Time to results · 7 ms")).toBeTruthy();
+  expect(invoke.mock.calls.map(([, args]) => args.request)).toEqual(["天空", "设备巡检记录"].map(query => ({
+    kind: "searchConcepts", libraryId: "lib", query, concepts: [],
+  })));
+});
+
+it("separates confirmation from ranking and drops model timing when switching to local search", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const invoke = vi.fn(async (_, { request }) => {
+    if (request.action?.kind === "catalog") return {
+      models: [{ provider: "fixture", model: "test", name: "Test", endpoint: "offline" }],
+    };
+    if (request.action?.kind === "expand") {
+      now += 1200;
+      return { concepts: ["山顶"] };
+    }
+    now += 4;
+    return { matches: [] };
+  });
+  render(<SemanticSearch invoke={invoke} workspaceId="w" sceneId="s" libraryId="l" />);
+  fireEvent.click(screen.getByText("Semantic search"));
+  fireEvent.click(screen.getByText("Load search models"));
+  const model = await screen.findByLabelText("Search model");
+  fireEvent.change(model, { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Search phrase"), { target: { value: "高山" } });
+  fireEvent.click(screen.getByText("Review model search"));
+  await screen.findByText("Time to results · 1204 ms");
+  expect(screen.getByText("Model request · 1200 ms")).toBeTruthy();
+  expect(screen.getByText("Local ranking · 4 ms")).toBeTruthy();
+  fireEvent.change(model, { target: { value: "" } });
+  expect(screen.queryByText(/Time to results/)).toBeNull();
+  fireEvent.click(screen.getByText("Search on this device"));
+  await screen.findByText("Time to results · 4 ms");
+  expect(screen.queryByText(/Model request ·/)).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(4);
+  expect(invoke.mock.calls[3][1].request).toEqual({ kind: "searchConcepts", libraryId: "l", query: "高山", concepts: [] });
+});
+
+it("keeps a local retry local even when the first ranking fails", async () => {
+  const invoke = vi.fn().mockRejectedValueOnce(Error("busy")).mockResolvedValueOnce({ matches: [] });
+  render(<SemanticSearch invoke={invoke} workspaceId="w" sceneId="s" libraryId="l" />);
+  fireEvent.click(screen.getByText("Semantic search"));
+  fireEvent.change(screen.getByLabelText("Search phrase"), { target: { value: "云" } });
+  fireEvent.click(screen.getByText("Search on this device"));
+  expect((await screen.findByRole("alert")).textContent).not.toContain("model");
+  expect(screen.queryByText(/Time to results/)).toBeNull();
+  fireEvent.click(screen.getByText("Retry local search"));
+  await screen.findByText("No matching assets");
+  expect(invoke.mock.calls.map(([, args]) => args.request.kind)).toEqual(["searchConcepts", "searchConcepts"]);
+});
 
 it("retries local ranking without resending an already approved model search", async () => {
   let attempts = 0;
@@ -31,6 +116,7 @@ it("retries local ranking without resending an already approved model search", a
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Retry local search" }));
   expect(await screen.findByRole("button", { name: "费用.png" })).toBeTruthy();
+  expect(screen.queryByText(/Model request ·/)).toBeNull();
   expect(invoke.mock.calls.filter(([, { request }]) => request.action?.kind === "expand")).toHaveLength(1);
   expect(invoke.mock.calls.filter(([, { request }]) => request.kind === "searchConcepts").map(([, args]) => args)).toEqual([
     { workspaceId: "w", request: { kind: "searchConcepts", libraryId: "l", query: "开销", concepts: ["费用"] } },
@@ -97,6 +183,7 @@ it("keeps the current matches and preview when a repeated review is canceled", a
         };
         reviews += 1;
         if (reviews === 1) return { concepts: ["费用"] };
+        if (reviews === 3) throw Error("offline");
         return new Promise(resolve => { cancelReview = () => resolve({ cancelled: true }); });
       case "searchConcepts":
         return { matches: [{ id: 8, name: "费用.png", matched: ["费用"] }] };
@@ -117,6 +204,7 @@ it("keeps the current matches and preview when a repeated review is canceled", a
   fireEvent.click(review);
   fireEvent.click(await screen.findByRole("button", { name: "费用.png" }));
   const image = await screen.findByAltText("费用.png");
+  const timing = screen.getByText(/Model request ·/);
 
   fireEvent.click(review);
   await waitFor(() => expect(cancelReview).toBeTypeOf("function"));
@@ -124,8 +212,13 @@ it("keeps the current matches and preview when a repeated review is canceled", a
 
   expect(screen.getByRole("button", { name: "费用.png" })).toBeTruthy();
   expect(screen.getByAltText("费用.png")).toBe(image);
+  expect(screen.getByText(/Model request ·/)).toBe(timing);
   expect(invoke.mock.calls.filter(([, args]) => args.request.kind === "searchConcepts")).toHaveLength(1);
 
+  fireEvent.click(review);
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Time to results/)).toBeNull();
+  expect(screen.queryByAltText("费用.png")).toBeNull();
   fireEvent.change(screen.getByLabelText("Search phrase"), { target: { value: "账单" } });
   expect(screen.queryByRole("button", { name: "费用.png" })).toBeNull();
   expect(screen.queryByAltText("费用.png")).toBeNull();
@@ -184,7 +277,7 @@ it("opens the same review on Enter release and ignores an IME confirmation", asy
   render(<SemanticSearch invoke={invoke} workspaceId="w" sceneId="s" libraryId="l" />);
   fireEvent.click(screen.getByText("Semantic search"));
   const input = screen.getByLabelText("Search phrase");
-  const review = screen.getByRole("button", { name: "Review model search" });
+  const review = screen.getByRole("button", { name: "Search on this device" });
   const down = (options = {}) => fireEvent.keyDown(input, { key: "Enter", ...options });
   const up = () => fireEvent.keyUp(input, { key: "Enter" });
   down(); up();
