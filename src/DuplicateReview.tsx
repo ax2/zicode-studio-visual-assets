@@ -35,12 +35,14 @@ async function scan(
     };
     if (result.libraryId !== libraryId) throw Error("library changed");
     for (const item of result.page.assets) {
-      const { relative, problem } = (await request({
+      const check = (await request({
         kind: "checkDuplicate",
         libraryId,
         assetId: item.id,
         digest: item.digest,
-      })) as { relative: string | null; problem: string | null };
+      })) as { cancelled?: boolean; relative: string | null; problem: string | null };
+      if (check.cancelled) return null;
+      const { relative, problem } = check;
       const labels = [
         ...new Set([
           ...(item.tags ?? []),
@@ -91,6 +93,10 @@ export function DuplicateReview(props: Props) {
     try {
       const result = await scan(props, controller.signal, setCount);
       if (controller.signal.aborted) return;
+      if (!result) {
+        setState("cancelled");
+        return;
+      }
       setReport(result);
       setState("idle");
     } catch {

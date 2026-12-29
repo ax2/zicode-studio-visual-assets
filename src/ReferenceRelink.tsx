@@ -18,7 +18,8 @@ function validPreview(plan: Plan, assets: Props["assets"]) {
   if (!Array.isArray(plan.files) || !Array.isArray(plan.rows)) return false;
   const remaining = new Set(assets.map(asset => asset.id));
   for (const row of plan.rows) {
-    if (!row || !remaining.delete(row.asset) || typeof row.previous !== "string") return false;
+    if (!row || !remaining.delete(row.asset) || typeof row.previous !== "string" || !row.previous.trim()) return false;
+    if (row.conflict !== undefined && typeof row.conflict !== "boolean") return false;
     if (!Array.isArray(row.matches) || new Set(row.matches).size !== row.matches.length) return false;
     for (const index of row.matches) {
       if (!Number.isSafeInteger(index) || index < 0 || index >= plan.files.length) return false;

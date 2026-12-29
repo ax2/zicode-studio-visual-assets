@@ -36,6 +36,7 @@ it("preserves cross-page order, previews before save and keeps the preview after
     .mockRejectedValueOnce("contact_sheet_exists").mockResolvedValueOnce({saved:true});
   click("Preview contact sheet");
   expect((await screen.findByAltText("Contact sheet preview")).getAttribute("src")).toBe("data:image/png;base64,YWJj");
+  fireEvent.load(screen.getByAltText("Contact sheet preview"));
   const request={kind:"contactSheet",libraryId:"qa",ids:[2,1]};
   expect(submit).toHaveBeenCalledWith(request);
   for(const notice of ["Save cancelled.","File already exists. Choose another PNG name.","Contact sheet saved."]) {
@@ -48,6 +49,26 @@ it("preserves cross-page order, previews before save and keeps the preview after
   expect(screen.queryByText("Save PNG as…")).toBeNull();
 });
 
+it("requires a visible preview and never reports a cancelled save as successful", async () => {
+  const { submit } = await library();
+  submit.mockResolvedValueOnce({ digest: "broken", base64: "YWJj" })
+    .mockResolvedValueOnce({ digest: "retry", base64: "ZGVm" })
+    .mockResolvedValueOnce({ saved: true, cancelled: true });
+  click("Preview contact sheet");
+  const broken = await screen.findByAltText("Contact sheet preview");
+  click("Save PNG as…");
+  expect(submit).toHaveBeenCalledOnce();
+  fireEvent.error(broken);
+  expect(screen.queryByText("Save PNG as…")).toBeNull();
+  expect(screen.getByText("Could not prepare or save the contact sheet. Try again.")).toBeTruthy();
+  click("Preview contact sheet");
+  fireEvent.load(await screen.findByAltText("Contact sheet preview"));
+  click("Save PNG as…");
+  await screen.findByText("Save cancelled.");
+  expect(screen.queryByText("Contact sheet saved.")).toBeNull();
+  expect(submit).toHaveBeenLastCalledWith({ kind: "contactSheet", libraryId: "qa", ids: [2, 1], confirmedDigest: "retry" });
+});
+
 it("identifies missing originals, invalidates stale previews and clears selections across workspaces",async () => {
   const { submit, view, invoke } = await library();
   submit.mockRejectedValueOnce("contact_sheet_missing_2").mockResolvedValueOnce({base64:"YWJj",digest:"sha"}).mockRejectedValueOnce("contact_sheet_changed");
@@ -55,7 +76,7 @@ it("identifies missing originals, invalidates stale previews and clears selectio
   await screen.findByText(/Image 2 is unavailable/);
   expect(screen.queryByText("Save PNG as…")).toBeNull();
   click("Preview contact sheet");
-  await screen.findByAltText("Contact sheet preview");
+  fireEvent.load(await screen.findByAltText("Contact sheet preview"));
   click("Save PNG as…");
   await screen.findByText("Images changed. Preview the contact sheet again.");
   expect(screen.queryByAltText("Contact sheet preview")).toBeNull();
@@ -87,7 +108,7 @@ it("moves across pages by keyboard and pointer, then saves only the new preview 
   click("Move earlier in sheet · 2 / 2 · tall.png");
   expect(submit).toHaveBeenCalledTimes(1);
   click("Preview contact sheet");
-  await screen.findByAltText("Contact sheet preview");
+  fireEvent.load(await screen.findByAltText("Contact sheet preview"));
   expect(submit).toHaveBeenLastCalledWith({ kind: "contactSheet", libraryId: "qa", ids: [1, 2] });
   click("Save PNG as…");
   await screen.findByText("Save cancelled.");

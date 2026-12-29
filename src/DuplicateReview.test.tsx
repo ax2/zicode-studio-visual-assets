@@ -94,6 +94,17 @@ it("discards late results after cancellation without reading the next file", asy
   expect(invoke).toHaveBeenCalledTimes(3);
 });
 
+it("does not count a cancelled copy check as an available copy or continue the scan", async () => {
+  const invoke = vi.fn<Invoke>().mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ cancelled: true })
+    .mockResolvedValueOnce({ relative: null, problem: null })
+    .mockResolvedValueOnce({ libraryId: "lib", page: { assets: [], next: null } });
+  open(invoke);
+  await screen.findByText("Scan cancelled.");
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(screen.queryByLabelText("Copy availability")).toBeNull();
+});
+
 it("stops before reading another library", async () => {
   const invoke = vi.fn<Invoke>().mockResolvedValue({ ...first, libraryId: "other" });
   open(invoke);
