@@ -1,3 +1,4 @@
+import { loadStudioSettings, addStudioSettingsButton } from "../sdk/standalone-settings";
 import { setLocale } from "@zicode/studio-sdk";
 import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
@@ -8,13 +9,18 @@ import { chooseImages, examples, thumbnail } from "./previews";
 import { contactSheet, type ContactRequest } from "./contactSheet";
 import { relinkDemo } from "./relinkDemo";
 
+const studio = await loadStudioSettings();
+if (studio.theme) {
+  document.documentElement.dataset.theme = studio.theme;
+  document.documentElement.style.colorScheme = ["night", "midnight", "dawn"].includes(studio.theme) ? "dark" : "light";
+}
 const persistent = import.meta.env.MODE === "native";
 const params = new URLSearchParams(location.search);
 const scenario = persistent ? null : params.get("demo");
 const base = persistent ? native : memory();
 const demo = scenario === "relink" ? relinkDemo(base, examples()) : undefined;
 const library = scenario === "duplicates" ? duplicateDemo(base) : demo?.library ?? base;
-const zh = params.get("lang") !== "en";
+const zh = (params.get("lang") ?? studio.locale) !== "en";
 setLocale(zh ? "zh-CN" : "en");
 document.documentElement.lang = zh ? "zh-CN" : "en";
 const language = document.querySelector<HTMLAnchorElement>("#language")!;
@@ -83,3 +89,6 @@ async function start() {
 void start().catch(() => {
   container.textContent = zh ? "无法打开调试素材库，请检查调试目录和原生宿主。" : "Check the sandbox directory and native host.";
 });
+
+const removeSettings = addStudioSettingsButton(document.querySelector("#shell")!);
+import.meta.hot?.dispose(removeSettings);
