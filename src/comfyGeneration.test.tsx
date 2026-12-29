@@ -130,6 +130,64 @@ it("does not unlock a new plan when the saved-attempt read fails", async () => {
   expect(screen.queryByRole("button", { name:"Start another plan after checking" })).toBeNull();
 });
 
+async function outputFixture(preview = {}, receipt = {}) {
+  const request = vi.fn<CharacterRequest>(async action => {
+    if (action.kind === "list") return { attempts: [{
+      id: "a", state: "ready", port: 8188, outputs: [{ filename: "result.png" }], archived: [],
+    }] };
+    const review = action.review as { kind: string };
+    if (review.kind === "preview") return {
+      token: "ticket", review: { attemptId: "a", filename: "result.png", sha256: "hash", base64: "cG5n", ...preview },
+    };
+    if (review.kind === "cancel") return { cancelled: true };
+    return { archived: { assetId: 4, filename: "result.png", revision: 1, sha256: "hash" }, ...receipt };
+  });
+  render(<ComfyGeneration characterId="role" recipeId="recipe" version={2} request={request} disabled={false} />);
+  fireEvent.click(screen.getByText("Local ComfyUI generation"));
+  fireEvent.click(await screen.findByText("Preview generated image"));
+  return request;
+}
+
+it.each([{ attemptId: "b" }, { filename: "other.png" }, { sha256: "" }])(
+  "releases an unrelated output preview %j", async preview => {
+    const request = await outputFixture(preview);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(request).toHaveBeenLastCalledWith({ kind: "output", review: { kind: "cancel", token: "ticket" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Preview generated image" }).disabled).toBe(false);
+  },
+);
+
+it("releases a broken image without approval and allows a fresh preview", async () => {
+  const request = await outputFixture();
+  const image = await screen.findByAltText("result.png");
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve and archive image" });
+  expect(approve.disabled).toBe(true);
+  fireEvent.error(image);
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Approve and archive image")).toBeNull();
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(request).toHaveBeenLastCalledWith({ kind: "output", review: { kind: "cancel", token: "ticket" } });
+  fireEvent.click(screen.getByText("Preview generated image"));
+  fireEvent.load(await screen.findByAltText("result.png"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByText("Approve and archive image"));
+  await screen.findByText("Archived in visual library · #4");
+});
+
+it.each([
+  { cancelled: true },
+  ...[{ filename: "other.png" }, { sha256: "other" }, { assetId: 0 }, { revision: -1 }].map(change =>
+    ({ archived: { filename: "result.png", assetId: 4, revision: 1, sha256: "hash", ...change } })),
+])("does not attach an unverified archive %j", async receipt => {
+  const request = await outputFixture({}, receipt);
+  fireEvent.load(await screen.findByAltText("result.png"));
+  fireEvent.click(screen.getByText("Approve and archive image"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Archived in visual library/)).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 it("only marks the approved attempt archived when output filenames match", async () => {
   const request = vi.fn<CharacterRequest>(async (action) => {
     if (action.kind === "list")
@@ -163,6 +221,7 @@ it("only marks the approved attempt archived when output filenames match", async
   const first = (await screen.findByText(/127\.0\.0\.1:8188/)).closest(".ui-card") as HTMLElement;
   const second = screen.getByText(/127\.0\.0\.1:8189/).closest(".ui-card") as HTMLElement;
   fireEvent.click(within(first).getByRole("button", { name: "Preview generated image" }));
+  fireEvent.load(await within(first).findByAltText("result.png"));
   fireEvent.click(await within(first).findByRole("button", { name: "Approve and archive image" }));
   await within(first).findByText("Archived in visual library · #4");
   expect(within(second).queryByText("Archived in visual library · #4")).toBeNull();
@@ -279,6 +338,7 @@ it("shows the exact upload destination and reference revision before confirming 
   fireEvent.click(screen.getByRole("button", { name: "Preview generated image" }));
   const image = await screen.findByRole("img", { name: "result.png" });
   expect(image.getAttribute("src")).toBe("data:image/png;base64,cG5n");
+  fireEvent.load(image);
   expect(request).toHaveBeenCalledWith({
     kind: "output",
     review: { kind: "preview", id: "attempt", filename: "result.png" },
