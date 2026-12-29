@@ -13,6 +13,41 @@
 .visual-assets-workflow > .ui-button {
   margin-block-start: auto;
 }
+.visual-image-picker {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.visual-image-picker > button {margin: var(--space-1) var(--space-1) var(--space-1) 0;}
+.visual-picker-search {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+.visual-picker-search .ui-input {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+@container (max-width: 38rem) {
+  .visual-picker-search .ui-input {flex-basis: 100%;}
+}
+.visual-picker-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-2);
+  padding: var(--space-1);
+  max-block-size: 36vh;
+  overflow: auto;
+}
+.visual-picker-results .ui-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
+  text-align: start;
+  white-space: normal;
+  block-size: auto;
+}
+.visual-picker-results span {color: var(--text-muted);}
 .visual-assets-outfit img {
   max-inline-size: 100%;
   object-fit: contain;
@@ -21,6 +56,18 @@
   display: grid;
   gap: var(--space-2);
   margin-block: var(--space-2);
+}
+.visual-assets-style,
+.visual-assets-style label,
+.visual-assets-style .ui-textarea {
+  min-inline-size: 0;
+}
+.visual-assets-style > .ui-toolbar {
+  justify-content: space-between;
+  margin-block-end: var(--space-3);
+}
+.visual-assets-style > .ui-toolbar button {
+  white-space: normal;
 }
 .visual-assets-prompt {
   white-space: pre-wrap;
@@ -40,4 +87,42 @@
 .visual-assets-workflow-inputs {
   font-size: var(--font-size-sm);
   padding-block-end: var(--space-2);
+}
+
+.visual-assets-outfit fieldset > p {
+  overflow-wrap: anywhere;
+}
+.visual-assets-creation-review {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.visual-assets-creation-references {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-8) * 10)), 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.visual-assets-creation-references li {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--border);
+}
+.visual-assets-creation-references .ui-muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+.visual-assets-creation-references code {
+  display: block;
+  white-space: normal;
+  user-select: all;
+}
+.visual-assets-creation-review .ui-button {
+  white-space: normal;
 }

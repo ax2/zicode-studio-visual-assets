@@ -52,12 +52,13 @@ function host() {
   return { invoke, actions };
 }
 async function open(invoke: Invoke) {
-  render(<VisualAssetsApp invoke={invoke} workspaceId="workspace" />);
+  const view = render(<VisualAssetsApp invoke={invoke} workspaceId="workspace" />);
   fireEvent.click(screen.getByRole("button", { name: "Open workflow · Image style transfer" }));
   fireEvent.click(
     await screen.findByRole("button", { name: "Choose from library · Source image" }),
   );
   fireEvent.click(await screen.findByRole("button", { name: "landscape.png" }));
+  return view;
 }
 async function review() {
   fireEvent.click(screen.getByRole("button", { name: "Review style generation" }));
@@ -118,4 +119,127 @@ it("invalidates reviewed consent for every editable style control", async () => 
     (screen.getByRole("button", { name: "Review style generation" }) as HTMLButtonElement).disabled,
   ).toBe(true);
   await waitFor(() => expect(actions.filter((action) => action.kind === "submit")).toHaveLength(0));
+});
+
+function choose(preset: string) {
+  fireEvent.change(screen.getByLabelText("Style preset"), { target: { value: preset } });
+}
+function description() {
+  return screen.getByLabelText("Style description") as HTMLTextAreaElement;
+}
+function edit(text: string) {
+  fireEvent.change(description(), { target: { value: text } });
+}
+function button(name: string) {
+  return screen.getByRole("button", { name }) as HTMLButtonElement;
+}
+
+it("retains long and explicitly cleared drafts separately while sharing strength and preservation", async () => {
+  const { invoke, actions } = host();
+  await open(invoke);
+  const longText = "远山淡墨，前景留白。\n".repeat(400).slice(0, 4000);
+  choose("ink-wash");
+  expect(button("Restore default description").disabled).toBe(true);
+  edit(longText);
+  choose("watercolor");
+  expect(description().value).toContain("Transparent watercolor");
+  edit("");
+  choose("custom");
+  expect(description().value).toBe("");
+  edit("  \n  ");
+  fireEvent.change(screen.getByLabelText("Style strength"), { target: { value: "bold" } });
+  fireEvent.change(screen.getByLabelText("Content to preserve"), { target: { value: "桥墩和倒影" } });
+
+  for (let pass = 0; pass < 2; pass++) {
+    choose("ink-wash");
+    expect(description().value).toBe(longText);
+    expect(button("Review style generation").disabled).toBe(false);
+    choose("watercolor");
+    expect(description().value).toBe("");
+    expect(button("Restore default description").disabled).toBe(false);
+    expect(button("Review style generation").disabled).toBe(true);
+    choose("custom");
+    expect(description().value).toBe("  \n  ");
+    expect(button("Review style generation").disabled).toBe(true);
+  }
+
+  choose("ink-wash");
+  await review();
+  expect(actions.find(action => action.kind === "prepare")?.input).toMatchObject({
+    description: longText,
+    style: { preset: "ink-wash", revision: 1, strength: "bold", preserve: "桥墩和倒影" },
+  });
+  expect(actions.some(action => action.kind === "submit")).toBe(false);
+});
+
+it("invalidates consent on reset and undo, retains one undo per preset and drops it on a new edit", async () => {
+  const { invoke, actions } = host();
+  await open(invoke);
+  choose("ink-wash");
+  const defaultInk = description().value;
+  edit("纸上留白");
+  await review();
+  fireEvent.click(button("Restore default description"));
+  expect(description().value).toBe(defaultInk);
+  expect(screen.queryByRole("region", { name: "Confirm style generation" })).toBeNull();
+
+  choose("custom");
+  edit("夜色 · 松林");
+  fireEvent.click(button("Clear custom description"));
+  expect(description().value).toBe("");
+  expect(button("Review style generation").disabled).toBe(true);
+
+  choose("ink-wash");
+  await review();
+  fireEvent.click(button("Undo description reset"));
+  expect(description().value).toBe("纸上留白");
+  expect(screen.queryByRole("region", { name: "Confirm style generation" })).toBeNull();
+  expect(actions.filter(action => action.kind === "prepare").map(action => action.input)).toMatchObject([
+    { description: "纸上留白" },
+    { description: defaultInk },
+  ]);
+
+  choose("custom");
+  fireEvent.click(button("Undo clearing the custom description"));
+  expect(description().value).toBe("夜色 · 松林");
+  choose("watercolor");
+  edit("");
+  fireEvent.click(button("Restore default description"));
+  expect(description().value).toContain("Transparent watercolor");
+  fireEvent.click(button("Undo description reset"));
+  expect(description().value).toBe("");
+  fireEvent.click(button("Restore default description"));
+  edit("替代草稿");
+  expect(screen.queryByText("Undo description reset")).toBeNull();
+  choose("custom");
+  choose("watercolor");
+  expect(description().value).toBe("替代草稿");
+  expect(actions.some(action => action.kind === "submit")).toBe(false);
+});
+
+it("discards inactive drafts and undo history on workspace changes and leaving the style page", async () => {
+  const { invoke, actions } = host();
+  const view = await open(invoke);
+  edit("私有风格 A");
+  choose("ink-wash");
+  edit("重置之前的内容");
+  fireEvent.click(button("Restore default description"));
+  view.rerender(<VisualAssetsApp invoke={invoke} workspaceId="other" />);
+  await screen.findByLabelText("Style description");
+  expect(description().value).toContain("post-impressionist");
+  choose("ink-wash");
+  expect(description().value).toContain("ink wash");
+  expect(screen.queryByText("Undo description reset")).toBeNull();
+
+  edit("私有风格 B");
+  choose("custom");
+  edit("临时自定义");
+  fireEvent.click(button("Creation home"));
+  fireEvent.click(button("Open workflow · Image style transfer"));
+  await screen.findByLabelText("Style description");
+  choose("ink-wash");
+  expect(description().value).toContain("ink wash");
+  choose("custom");
+  expect(description().value).toBe("");
+  expect(actions.some(action => action.kind === "prepare" || action.kind === "submit")).toBe(false);
 });
