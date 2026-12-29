@@ -13,9 +13,13 @@ function mount({
   listingLibrary = "library",
   historyReceipt,
   lostApprovalReceipt,
+  approvalOverride,
+  recoverApproval = false,
 }: {
   listingLibrary?: string;
   historyReceipt?: unknown;
+  approvalOverride?: Record<string, unknown>;
+  recoverApproval?: boolean;
   lostApprovalReceipt?: "matches" | "empty" | "busy" | "wrong-digest" | "unavailable";
 } = {}) {
   const calls: Record<string, unknown>[] = [];
@@ -58,6 +62,10 @@ function mount({
     if (action.kind === "preview") return { mimeType: "image/png", base64: image, sha256: "digest" };
     if (action.kind === "approve") {
       const receipt = { jobId: action.id, assetId: nextAsset++, plan, sha256: "digest" };
+      if (approvalOverride) {
+        if (recoverApproval) savedApproval = receipt;
+        return { ...receipt, ...approvalOverride };
+      }
       if (!lostApprovalReceipt) return receipt;
       savedApproval = { ...receipt, sha256: lostApprovalReceipt === "wrong-digest" ? "other" : receipt.sha256 };
       if (lostApprovalReceipt === "empty") return null;
@@ -117,6 +125,48 @@ it.each(["wrong-digest", "unavailable"] as const)("does not open an atlas after 
   expect(actions[approval + 1]).toEqual({ kind: "status", id: actions[approval].id });
 });
 
+it.each([
+  { sha256: "wrong-image" },
+  { jobId: "wrong-task" },
+  { plan: { libraryId: "other-library" } },
+  { cancelled: true },
+])("does not report or hand off an inconsistent approval %j", async approvalOverride => {
+  const { calls } = mount({ approvalOverride });
+  await requestGameApproval();
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Generated image saved to the library.")).toBeNull();
+  expect(screen.queryByText("Use as sprite atlas")).toBeNull();
+  expect(calls.some(call => call.kind === "preview")).toBe(false);
+  expect(calls.map(call => (call.action as { kind?: string })?.kind).filter(kind =>
+    kind === "submit" || kind === "approve" || kind === "status")).toEqual(["submit", "status", "approve", "status"]);
+});
+
+it("hands off only the verified archive when the first approval names another image", async () => {
+  mount({ approvalOverride: { assetId: 19, sha256: "other" }, recoverApproval: true });
+  fireEvent.click(await approveGameImage());
+  expect((await screen.findByLabelText<HTMLSelectElement>("Atlas image")).value).toBe("8");
+});
+
+it("still rejects the wrong image after manually refreshing a lost approval", async () => {
+  mount({ lostApprovalReceipt: "wrong-digest" });
+  await requestGameApproval();
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByText("Refresh generation status"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Use as sprite atlas")).toBeNull();
+  expect(screen.queryByText("Generated image saved to the library.")).toBeNull();
+});
+
+it("withdraws the atlas when a refresh can no longer confirm the approved asset", async () => {
+  mount();
+  await approveGameImage();
+  fireEvent.click(screen.getByText("Refresh generation status"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Use as sprite atlas")).toBeNull();
+  expect(screen.queryByText("Approve and save generated image")).toBeNull();
+  expect(screen.queryByText("Generated image saved to the library.")).toBeNull();
+});
+
 it("uses the approved revision from outside the library page to cut and export frames", async () => {
   const { calls } = mount();
   fireEvent.click(await approveGameImage());
@@ -156,11 +206,20 @@ it("uses the approved revision from outside the library page to cut and export f
 });
 
 it.each([
-  { assetId: 8 },
   { assetId: 8, jobId: "history", plan: { libraryId: "replaced-library" } },
   { assetId: 8, jobId: "another-task", plan: { libraryId: "library" } },
-])("does not hand off an older receipt missing the current job or library identity", async (historyReceipt) => {
+])("rejects conflicting archive identities before reading a library thumbnail", async historyReceipt => {
   const { calls } = mount({ historyReceipt });
+  await openGame();
+  fireEvent.click(screen.getByText("Load saved image tasks"));
+  fireEvent.click(await screen.findByRole("button", { name: /Stored game asset/ }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Generated image saved to the library.")).toBeNull();
+  expect(calls.some(call => call.kind === "preview")).toBe(false);
+});
+
+it("does not hand off an older receipt missing the current job or library identity", async () => {
+  const { calls } = mount({ historyReceipt: { assetId: 8 } });
   await openGame();
   fireEvent.click(screen.getByRole("button", { name: "Load saved image tasks" }));
   fireEvent.click(await screen.findByRole("button", { name: /Stored game asset/ }));

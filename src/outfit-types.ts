@@ -27,6 +27,8 @@ export type OutfitPlan = {
 export type CreationRequest = (action: Record<string, unknown>) => Promise<unknown>;
 export function outfitError(reason: unknown) {
   const code = String(reason);
+  if (code.includes("visual_assets_archive_mismatch"))
+    return "Could not verify the saved image against this task. Refresh the task status before continuing.";
   if (code.includes("model_profile_name_invalid")) return "Enter a model name of 1–80 characters without control characters.";
   if (code.includes("model_profile_limit")) return "You can save up to 32 image model configurations. Remove an unused entry first.";
   if (code.includes("model_profile_unavailable")) return "This saved model is unavailable. Reload the saved model list.";
