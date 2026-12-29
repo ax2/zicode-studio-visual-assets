@@ -8,7 +8,7 @@ import {
   NovelChapterPicker,
 } from "./NovelChapterPicker";
 import { NovelDraftReview, needsReview, type ReviewCheck } from "./NovelDraftReview";
-import { ArchivedSuggestion, NovelModelHistory } from "./NovelModelHistory";
+import { ArchivedSuggestion, citationKey, NovelModelHistory } from "./NovelModelHistory";
 import { type CharacterRequest, type RecordPage, useCharacterRecords } from "./useCharacterRecords";
 
 type Props = {
@@ -59,13 +59,29 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
   const records = useCharacterRecords(read);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [reviews, setReviews] = useState(new Map<string, ReviewCheck>());
+  // null means approval was rejected and the follow-up check could not be verified.
+  const [reviews, setReviews] = useState(new Map<string, ReviewCheck | null>());
   const blocked = disabled || busy || records.loading;
 
-  async function readDraftReviews(draftIds: string[]) {
+  async function readDraftReviews(drafts: Draft[]) {
+    const draftIds = drafts.map(({ id }) => id);
     const { entries } = (await request({ kind: "review", characterId, draftIds })) as {
       entries: ReviewCheck[];
     };
+    const remaining = new Map(drafts.map(draft => [draft.id, draft.evidence]));
+    for (const { id, latest, chapterChanged, baseChanged } of entries) {
+      const evidence = remaining.get(id);
+      if (!evidence || typeof baseChanged !== "boolean" || typeof chapterChanged !== "boolean") {
+        throw Error("Unexpected draft review");
+      }
+      if (latest !== null && (
+        latest.id !== evidence.chapterId || typeof latest.title !== "string" ||
+        typeof latest.revision !== "string" || !latest.revision ||
+        chapterChanged !== (latest.revision !== evidence.revision)
+      )) throw Error("Inconsistent chapter revision");
+      remaining.delete(id);
+    }
+    if (remaining.size) throw Error("Incomplete draft review");
     return entries;
   }
 
@@ -76,13 +92,9 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
     try {
       const checked = new Map(reviews);
       for (let index = 0; index < drafts.length; index += 10) {
-        const draftIds = drafts.slice(index, index + 10).map(({ id }) => id);
-        const remaining = new Set(draftIds);
-        for (const entry of await readDraftReviews(draftIds)) {
-          if (!remaining.delete(entry.id)) throw Error("Unexpected draft review");
+        for (const entry of await readDraftReviews(drafts.slice(index, index + 10))) {
           checked.set(entry.id, entry);
         }
-        if (remaining.size) throw Error("Incomplete draft review");
       }
       setReviews(checked);
     } catch {
@@ -92,7 +104,8 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
     }
   }
 
-  async function approve(id: string) {
+  async function approve(draft: Draft) {
+    const { id } = draft;
     setBusy(true);
     setError("");
     try {
@@ -118,9 +131,8 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
         ),
       );
       if (chapterChanged || baseChanged || chapterUnavailable) {
-        const checked = await readDraftReviews([id]).catch(() => []);
-        const review = checked.find((entry) => entry.id === id);
-        if (review) setReviews((previous) => new Map(previous).set(id, review));
+        const [review] = await readDraftReviews([draft]).catch(() => []);
+        setReviews(previous => new Map(previous).set(id, needsReview(review) ? review : null));
       }
     } finally {
       setBusy(false);
@@ -178,7 +190,14 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
             {draft.model && <h4>{t("Author's reviewed text")}</h4>}
             <p className="visual-assets-backup-path">{draft.text}</p>
             {draft.model && (
-              <ArchivedSuggestion id={draft.id} request={request} disabled={blocked} />
+              <ArchivedSuggestion
+                key={citationKey(draft.evidence)}
+                id={draft.id}
+                evidence={draft.evidence}
+                text={draft.text}
+                request={request}
+                disabled={blocked}
+              />
             )}
             <NovelDraftReview
               check={check}
@@ -195,7 +214,7 @@ function DraftHistory({ characterId, characterName, request, disabled, onApprove
                 type="button"
                 className="ui-button ui-button--primary"
                 disabled={blocked || stale}
-                onClick={() => void approve(draft.id)}
+                onClick={() => void approve(draft)}
               >
                 {t("Approve as character version")}
               </button>

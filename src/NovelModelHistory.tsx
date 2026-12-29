@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { t } from "@zicode/studio-sdk";
-import { ManuscriptSource } from "./NovelChapterPicker";
+import { ManuscriptSource, type ManuscriptEvidence } from "./NovelChapterPicker";
 import { type ModelPlan, ModelPlanFields } from "./NovelModelPlan";
 import { type CharacterRequest, type RecordPage, useCharacterRecords } from "./useCharacterRecords";
 
@@ -12,9 +12,52 @@ type Job = {
   archivedDraftId: string | null;
 };
 
+export function citationKey({ workspaceId, notebookId, chapterId, revision, line, quote }: ManuscriptEvidence) {
+  return JSON.stringify([workspaceId, notebookId, chapterId, revision, line, quote]);
+}
+
 function reviewKey(job: Job) {
-  const { workspaceId, notebookId, chapterId, revision, line, quote } = job.plan.evidence;
-  return JSON.stringify([job.id, job.plan.digest, workspaceId, notebookId, chapterId, revision, line, quote, job.result?.text]);
+  return JSON.stringify([job.id, job.plan.digest, citationKey(job.plan.evidence), job.result?.text]);
+}
+
+type Comparison = { original: string; text: string };
+
+function TextChanges(props: Comparison) {
+  const [open, setOpen] = useState(false);
+  if (props.original === props.text) return null;
+  return (
+    <div className="visual-novel-changes">
+      <button type="button" className="ui-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("Compare changes")}
+      </button>
+      {open && <ChangedPassage {...props} />}
+    </div>
+  );
+}
+
+// One span from the first to the last edit. Keep emoji and combining marks together.
+function ChangedPassage({ original, text }: Comparison) {
+  const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+  const split = (value: string) => segmenter
+    ? Array.from(segmenter.segment(value), part => part.segment)
+    : Array.from(value);
+  const before = split(original);
+  const after = split(text);
+  const limit = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < limit && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < limit - start && before.at(-1 - end) === after.at(-1 - end)) end++;
+  const passage = (parts: string[]) => parts.slice(start, parts.length - end).join("");
+  const removed = passage(before);
+  const added = passage(after);
+  return (
+    <>
+      <p>{t("From the first edit to the last")}</p>
+      {removed && <p>{t("Original passage")}<del>{removed}</del></p>}
+      {added && <p>{t("Revised passage")}<ins>{added}</ins></p>}
+    </>
+  );
 }
 
 function ReviewJob({
@@ -157,6 +200,7 @@ function ReviewJob({
               onChange={(e) => onReview(e.target.value)}
             />
           </label>
+          <TextChanges original={job.result.text} text={text} />
           <button
             type="button"
             className="ui-button"
@@ -284,10 +328,14 @@ function History({
 
 export function ArchivedSuggestion({
   id,
+  evidence,
+  text,
   request,
   disabled,
 }: {
   id: string;
+  evidence: ManuscriptEvidence;
+  text: string;
   request: CharacterRequest;
   disabled: boolean;
 }) {
@@ -301,7 +349,12 @@ export function ArchivedSuggestion({
       const result = (await request({ kind: "modelSource", id })) as {
         source: { plan: ModelPlan; result: { text: string } } | null;
       };
-      if (!result.source) throw new Error("missing");
+      const plan = result.source?.plan;
+      if (!plan || citationKey(plan.evidence) !== citationKey(evidence) ||
+          typeof result.source?.result?.text !== "string" || !result.source.result.text.trim() ||
+          typeof plan.prompt !== "string" || typeof plan.model?.model !== "string") {
+        throw new Error("Invalid archived source");
+      }
       setSource(result.source);
     } catch {
       setError(true);
@@ -315,6 +368,7 @@ export function ArchivedSuggestion({
         <>
           <h4>{t("Original model suggestion")}</h4>
           <p className="visual-assets-backup-path">{source.result.text}</p>
+          <TextChanges original={source.result.text} text={text} />
           <ModelPlanFields plan={source.plan} />
         </>
       ) : (
