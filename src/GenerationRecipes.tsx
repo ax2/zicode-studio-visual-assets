@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { ComfyGeneration } from "./ComfyGeneration";
 import type { OpenArchivedOutput } from "./ComfyOutputReview";
@@ -36,7 +36,7 @@ export function GenerationRecipes(props: Props) {
   });
   const { uncertain, markUncertain: mark } = props.confirmationState ?? { uncertain: localUncertain, markUncertain };
   return (
-    <section className="ui-card" aria-label={t("Generation recipes")}>
+    <section className="ui-card visual-recipe-library" aria-label={t("Generation recipes")}>
       <button
         type="button"
         className="ui-button"
@@ -61,6 +61,7 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
   );
   const records = useCharacterRecords(read);
   const [selected, setSelected] = useState<Summary>();
+  const selectionRevision = useRef(0);
   const entries = records.page?.entries ?? [];
   const options =
     selected && !entries.some((entry) => entry.id === selected.id)
@@ -68,8 +69,10 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
       : entries;
 
   async function create(name: string, draft: RecipeDraft): Promise<undefined> {
+    const revision = selectionRevision.current;
     const result = (await request({ kind: "createRecipe", id, name, draft })) as { id: string };
-    setSelected({ id: result.id, name: name.trim() });
+    // Returning to “New generation recipe” opens a different draft.
+    if (revision === selectionRevision.current) setSelected({ id: result.id, name: name.trim() });
     records.reload();
   }
 
@@ -80,9 +83,10 @@ function RecipeLibrary({ id, disabled, request, generation, referenceSetsRevisio
           className="ui-select"
           aria-label={t("Choose generation recipe")}
           value={selected?.id ?? ""}
-          onChange={(event) =>
-            setSelected(options.find((entry) => entry.id === event.target.value))
-          }
+          onChange={(event) => {
+            selectionRevision.current += 1;
+            setSelected(options.find((entry) => entry.id === event.target.value));
+          }}
         >
           <option value="">{t("New generation recipe")}</option>
           {options.map((recipe) => (
@@ -172,11 +176,24 @@ function RecipeVersions({
     }
   }
 
-  async function show(version: number) {
+  async function show({ version, draft }: RecipeVersion) {
+    // Unmount the old controls now so their review hook releases any unconfirmed plan.
+    setReview(undefined);
     setReviewing(true);
     setReviewError(false);
     try {
-      setReview((await request({ kind: "recipeInputs", id, recipeId, version })) as Review);
+      const next = (await request({ kind: "recipeInputs", id, recipeId, version })) as Review;
+      // Versions are local to a recipe. Match the saved fields, including the raw
+      // settings text so that large integer seeds never pass through JSON.parse.
+      const saved = next?.recipe?.draft;
+      if (next?.recipe?.version !== version || !saved ||
+          saved.identityVersion !== draft.identityVersion ||
+          saved.appearanceVersion !== draft.appearanceVersion ||
+          saved.styleVersion !== draft.styleVersion ||
+          saved.referenceSetId !== draft.referenceSetId ||
+          saved.prompt !== draft.prompt || saved.negativePrompt !== draft.negativePrompt ||
+          saved.settingsJson !== draft.settingsJson) throw Error("Invalid recipe version");
+      setReview(next);
     } catch {
       setReviewError(true);
     } finally {
@@ -204,7 +221,7 @@ function RecipeVersions({
                 type="button"
                 className="ui-button"
                 disabled={reviewing}
-                onClick={() => void show(entry.version)}
+                onClick={() => void show(entry)}
               >
                 {t("Review recipe version")} {entry.version}
               </button>
@@ -255,7 +272,7 @@ function SavedRecipe({ review }: { review: Review }) {
     referenceSet,
   } = review;
   return (
-    <section className="ui-card" aria-label={t("Saved recipe inputs")}>
+    <section className="ui-card visual-recipe-saved" aria-label={t("Saved recipe inputs")}>
       <h4>
         {t("Version")} {version}
       </h4>

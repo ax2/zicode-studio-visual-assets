@@ -86,7 +86,22 @@ async function start() {
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());
 }
-void start().catch(() => {
+async function startRecipes() {
+  const { openRecipeEditors } = await import("./recipeEditors");
+  document.querySelector("#mode")!.textContent = zh
+    ? "合成配方 · 刷新或切换语言即重置 · 不调用模型"
+    : "Sample recipes · Reloading or switching language resets changes · No model calls";
+  language.href = "?demo=recipes&lang=" + (zh ? "en" : "zh-CN");
+  const unmount = openRecipeEditors(container, zh);
+  import.meta.hot?.dispose(unmount);
+}
+
+const recipeMode = !persistent && new URLSearchParams(location.search).get("demo") === "recipes";
+void (recipeMode ? startRecipes() : start()).catch(() => {
+  if (recipeMode) {
+    container.textContent = zh ? "无法打开示例配方，请刷新页面。" : "Could not load sample recipes. Reload the page.";
+    return;
+  }
   container.textContent = zh ? "无法打开调试素材库，请检查调试目录和原生宿主。" : "Check the sandbox directory and native host.";
 });
 

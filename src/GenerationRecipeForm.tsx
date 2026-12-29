@@ -94,7 +94,7 @@ export function GenerationRecipeForm({
 
   return (
     <form
-      className="ui-card"
+      className="ui-card visual-recipe-form"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -113,22 +113,25 @@ export function GenerationRecipeForm({
           />
         </label>
       )}
-      {bindings.map((binding) => (
-        <RecipeInputPicker
-          key={binding}
-          id={id}
-          binding={binding}
-          value={draft[binding]}
-          request={request}
-          disabled={blocked}
-          revision={binding === "referenceSetId" ? referenceSetsRevision : undefined}
-          onChange={(value) => change({ [binding]: value })}
-        />
-      ))}
+      <div className="visual-recipe-bindings">
+        {bindings.map((binding) => (
+          <RecipeInputPicker
+            key={binding}
+            id={id}
+            binding={binding}
+            value={draft[binding]}
+            request={request}
+            disabled={blocked}
+            revision={binding === "referenceSetId" ? referenceSetsRevision : undefined}
+            onChange={(value) => change({ [binding]: value })}
+          />
+        ))}
+      </div>
       <label>
         {t("Generation prompt")}
         <textarea
           className="ui-textarea"
+          rows={4}
           value={draft.prompt}
           maxLength={8000}
           disabled={blocked}
@@ -149,6 +152,8 @@ export function GenerationRecipeForm({
         {t("Generation settings (JSON)")}
         <textarea
           className="ui-textarea"
+          rows={6}
+          spellCheck={false}
           value={draft.settingsJson}
           maxLength={16384}
           disabled={blocked}

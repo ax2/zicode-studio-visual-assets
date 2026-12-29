@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
+import { sendPanelRequest } from "./characterRequests";
 import { CharacterReferences } from "./CharacterReferences";
 import { CharacterRevisions } from "./CharacterRevisions";
 import { GenerationRecipes, type ConfirmationStatus, type Uncertainty } from "./GenerationRecipes";
@@ -16,17 +17,6 @@ import type { Invoke } from "./VisualAssetsApp";
 interface Summary {
   id: string;
   name: string;
-}
-
-async function requestWhenAvailable(invoke: () => Promise<unknown>) {
-  try {
-    return await invoke();
-  } catch (reason) {
-    const code = reason instanceof Error ? reason.message : String(reason);
-    if (code !== "visual_assets_busy") throw reason;
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    return invoke();
-  }
 }
 
 export function CharacterPanel({
@@ -59,12 +49,7 @@ export function CharacterPanel({
   const request = useCallback<CharacterRequest>(
     (action) => {
       const pending = queue.current.then(() =>
-        requestWhenAvailable(() =>
-          invoke("visual_assets_control", {
-            workspaceId,
-            request: { kind: "characters", libraryId, action },
-          }),
-        ),
+        sendPanelRequest(invoke, workspaceId, { kind: "characters", libraryId, action }),
       );
       queue.current = pending.then(
         () => {},
@@ -76,12 +61,7 @@ export function CharacterPanel({
   );
   const generation = useCallback<CharacterRequest>(
     async (action) => {
-      const result = await requestWhenAvailable(() =>
-        invoke("visual_assets_control", {
-          workspaceId,
-          request: { kind: "generation", libraryId, action },
-        }),
-      );
+      const result = await sendPanelRequest(invoke, workspaceId, { kind: "generation", libraryId, action });
       if (action.kind === "output" && (action.review as { kind: string }).kind === "approve") {
         onChanged();
       }
@@ -91,12 +71,7 @@ export function CharacterPanel({
   );
   const novel = useCallback<CharacterRequest>(
     (action) =>
-      requestWhenAvailable(() =>
-        invoke("visual_assets_control", {
-          workspaceId,
-          request: { kind: "novelDrafts", libraryId, sceneId, action },
-        }),
-      ),
+      sendPanelRequest(invoke, workspaceId, { kind: "novelDrafts", libraryId, sceneId, action }),
     [invoke, workspaceId, libraryId, sceneId],
   );
   return (
