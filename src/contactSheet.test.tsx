@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
+import { ContactSheet, SheetChoice } from "./ContactSheet";
 
 vi.mock("@zicode/studio-sdk", async (load) => ({ ...await load<typeof import("@zicode/studio-sdk")>(), t: (key: string) => key }));
 afterEach(cleanup);
@@ -61,4 +62,62 @@ it("identifies missing originals, invalidates stale previews and clears selectio
   view.rerender(<AssetLibrary workspaceId="B" invoke={invoke} />);
   await screen.findByText("Create contact sheet");
   expect(screen.queryByTitle("Remove from sheet · wide.png")).toBeNull();
+});
+
+it("moves across pages by keyboard and pointer, then saves only the new preview order", async () => {
+  const { submit } = await library();
+  submit.mockResolvedValueOnce({ digest: "old", base64: "YWJj" })
+    .mockResolvedValueOnce({ digest: "new", base64: "ZGVm" })
+    .mockResolvedValueOnce({ cancelled: true });
+  click("Preview contact sheet");
+  await screen.findByAltText("Contact sheet preview");
+  const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+  expect(button("Move earlier in sheet · 1 / 2 · wide.png").disabled).toBe(true);
+  expect(button("Move later in sheet · 2 / 2 · tall.png").disabled).toBe(true);
+  const move = button("Move earlier in sheet · 2 / 2 · tall.png");
+  move.focus();
+  fireEvent.keyDown(move, { altKey: true, key: "ArrowDown" });
+  expect(screen.getByAltText("Contact sheet preview")).toBeTruthy();
+  fireEvent.keyDown(move, { altKey: true, key: "ArrowUp" });
+  expect(screen.queryByAltText("Contact sheet preview")).toBeNull();
+  expect(screen.queryByText("Save PNG as…")).toBeNull();
+  expect(document.activeElement).toBe(button("Move later in sheet · 1 / 2 · tall.png"));
+  expect(screen.getByText("Contact sheet · 1")).toBeTruthy();
+  click("Move later in sheet · 1 / 2 · tall.png");
+  click("Move earlier in sheet · 2 / 2 · tall.png");
+  expect(submit).toHaveBeenCalledTimes(1);
+  click("Preview contact sheet");
+  await screen.findByAltText("Contact sheet preview");
+  expect(submit).toHaveBeenLastCalledWith({ kind: "contactSheet", libraryId: "qa", ids: [1, 2] });
+  click("Save PNG as…");
+  await screen.findByText("Save cancelled.");
+  expect(submit).toHaveBeenLastCalledWith({ kind: "contactSheet", libraryId: "qa", ids: [1, 2], confirmedDigest: "new" });
+  expect(screen.getByAltText("Contact sheet preview")).toBeTruthy();
+  click("Exit selection");
+  expect(screen.queryByRole("list", { name: "Contact sheet order" })).toBeNull();
+});
+
+it("keeps 16 slots, renumbers after removal and locks ordering during preview", async () => {
+  const invoke = vi.fn<Invoke>().mockResolvedValue({ digest: "sixteen", base64: "YWJj" });
+  render(<ContactSheet libraryId="qa" workspaceId="A" invoke={invoke} disabled={false}>
+    {Array.from({ length: 17 }, (_, i) => <SheetChoice key={i} asset={{ id: i + 1, name: "sample.png" }} />)}
+  </ContactSheet>);
+  click("Create contact sheet");
+  const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  for (const box of boxes.slice(0, 16)) fireEvent.click(box);
+  expect(boxes[16].disabled).toBe(true);
+  click("Move earlier in sheet · 2 / 16 · sample.png");
+  click("Remove from sheet · 3 / 16 · sample.png");
+  expect(boxes[2].checked).toBe(false);
+  expect(boxes[16].disabled).toBe(false);
+  fireEvent.click(boxes[16]);
+  click("Preview contact sheet");
+  expect((screen.getByRole("button", { name: "Move later in sheet · 1 / 16 · sample.png" }) as HTMLButtonElement).disabled).toBe(true);
+  await screen.findByAltText("Contact sheet preview");
+  expect(invoke).toHaveBeenCalledWith("visual_assets_control", { workspaceId: "A", request: {
+    kind: "contactSheet", libraryId: "qa", ids: [2, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+  } });
+  click("Clear selection");
+  expect(screen.queryByAltText("Contact sheet preview")).toBeNull();
+  expect(boxes.every(box => !box.checked && !box.disabled)).toBe(true);
 });

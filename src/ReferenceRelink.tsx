@@ -1,80 +1,108 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import type { Invoke } from "./AssetLibrary";
+import { ReferenceRelinkReview, type Plan, type Choice } from "./ReferenceRelinkReview";
 
-type Row = { asset: number; previous: string; matches: number[]; conflict: boolean };
-type Plan = { token: string; files: string[]; rows: Row[]; unavailable: number };
 type Props = {
   invoke: Invoke;
   workspaceId: string;
   libraryId: string;
-  assets: { id: number; referenced?: boolean; archivedReference?: boolean }[];
+  assets: { id: number; digest?: string; referenced?: boolean; archivedReference?: boolean }[];
   disabled: boolean;
   onUpdated: (count: number) => void;
 };
 
-export function ReferenceRelink({ invoke, workspaceId, libraryId, assets, disabled, onUpdated }: Props) {
-  const [plan, setPlan] = useState<Plan>();
-  const [selection, setSelection] = useState<Record<number, string>>({});
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const ids = assets.filter(item => item.referenced && !item.archivedReference).map(item => item.id);
-  if (!ids.length) return null;
-  const choices = Object.entries(selection).filter(([, file]) => file !== "")
-    .map(([asset, file]) => ({ asset: Number(asset), file: Number(file) }));
-  const blocked = disabled || pending;
-
-  async function run(operation: "preview" | "cancel" | "apply") {
-    const action = operation === "preview" ? { operation, assets: ids }
-      : { operation, token: plan?.token, ...(operation === "apply" && { choices }) };
-    setPending(true);
-    setFailed(false);
-    setPlan(undefined);
-    setSelection({});
-    try {
-      const result = await invoke("visual_assets_control", {
-        workspaceId, request: { kind: "relinkReferences", libraryId, action },
-      }) as Plan & { cancelled?: boolean; updated?: number };
-      if (operation === "preview" && !result.cancelled) setPlan(result);
-      if (operation === "apply") {
-        if (result.updated !== choices.length) throw Error("unexpected count");
-        onUpdated(choices.length);
-      }
-    } catch {
-      setFailed(operation !== "cancel");
-    } finally {
-      setPending(false);
+// A preview can omit unavailable targets, but cannot add targets or offer
+// ambiguous choices. Validate the complete batch before showing any paths.
+function validPreview(plan: Plan, assets: Props["assets"]) {
+  if (!Array.isArray(plan.files) || !Array.isArray(plan.rows)) return false;
+  const remaining = new Set(assets.map(asset => asset.id));
+  for (const row of plan.rows) {
+    if (!row || !remaining.delete(row.asset) || typeof row.previous !== "string") return false;
+    if (!Array.isArray(row.matches) || new Set(row.matches).size !== row.matches.length) return false;
+    for (const index of row.matches) {
+      if (!Number.isSafeInteger(index) || index < 0 || index >= plan.files.length) return false;
+      const path = plan.files[index];
+      if (typeof path !== "string" || !path.trim()) return false;
     }
   }
+  return true;
+}
+
+export function ReferenceRelink({ assets, ...props }: Props) {
+  const targets = assets.filter(item => item.referenced && !item.archivedReference);
+  if (!targets.length) return null;
+  const scope = JSON.stringify([props.workspaceId, props.libraryId, targets.map(item => [item.id, item.digest])]);
 
   return <details className="visual-assets-relink">
     <summary>{t("Reconnect multiple originals")}</summary>
     <p>{t("Choose a folder and up to 16 images. Compare their contents with references on this page. Originals stay unchanged.")}</p>
+    <RelinkSession key={scope} {...props} assets={targets} />
+  </details>;
+}
+
+function RelinkSession({ invoke, workspaceId, libraryId, assets, disabled, onUpdated }: Props) {
+  const [plan, setPlan] = useState<Plan>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = useRef(false);
+  const discard = useRef<() => void>(undefined);
+
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      discard.current?.();
+      discard.current = undefined;
+    };
+  }, []);
+
+  async function request(action: object) {
+    return await invoke("visual_assets_control", {
+      workspaceId, request: { kind: "relinkReferences", libraryId, action },
+    }) as Plan & { cancelled?: boolean; updated?: number };
+  }
+
+  async function run(operation: "preview" | "cancel" | "apply", choices: Choice[] = []) {
+    if (!active.current || pending) return;
+    const action = operation === "preview" ? { operation, assets: assets.map(item => item.id) }
+      : { operation, token: plan?.token, ...(operation === "apply" && { choices }) };
+    // An explicit apply or cancel consumes the ticket even when its reply is late.
+    discard.current = undefined;
+    setPending(true);
+    setFailed(false);
+    setPlan(undefined);
+    try {
+      const result = await request(action);
+      if (operation === "preview" && !result.cancelled) {
+        if (typeof result.token !== "string" || !result.token.trim()) throw Error("missing preview token");
+        const release = () => void request({ operation: "cancel", token: result.token }).catch(() => {});
+        if (!active.current) return release();
+        if (!validPreview(result, assets)) {
+          release();
+          throw Error("invalid reference preview");
+        }
+        discard.current = release;
+        setPlan(result);
+      }
+      if (operation === "apply" && active.current) {
+        if (result.cancelled || result.updated !== choices.length) throw Error("unconfirmed reconnection");
+        onUpdated(choices.length);
+      }
+    } catch {
+      if (active.current) setFailed(operation !== "cancel");
+    } finally {
+      if (active.current) setPending(false);
+    }
+  }
+
+  return <>
     {failed && <p role="alert">{t("Could not verify the references. Refresh the library and choose the images again.")}</p>}
     {pending && <p role="status">{t("Checking references…")}</p>}
     {!plan && !pending && <button type="button" className="ui-button" disabled={disabled}
       onClick={() => void run("preview")}>{t("Choose replacement images")}</button>}
-    {plan && <>
-      {plan.unavailable > 0 && <p role="status">{t("Unreadable files skipped") + " · " + plan.unavailable}</p>}
-      {plan.rows.map(row => <div key={row.asset} className="ui-toolbar">
-        <bdi translate="no">#{row.asset} · {row.previous}</bdi>
-        {!row.matches.length ? <span className="ui-badge">{row.conflict
-          ? t("Same name, different content") : t("No matching original")}</span> : <>
-          {row.matches.length > 1 && <span className="ui-badge">{t("Multiple matches")}</span>}
-          <select className="ui-select" aria-label={t("New original for {path}").replace("{path}", () => "#" + row.asset + " " + row.previous)}
-            disabled={blocked} value={selection[row.asset] ?? ""}
-            onChange={event => setSelection({ ...selection, [row.asset]: event.target.value })}>
-            <option value="">{t("Keep current reference")}</option>
-            {row.matches.map(file => <option key={file} value={file} translate="no">{plan.files[file]}</option>)}
-          </select>
-          {selection[row.asset] && <bdi translate="no">→ {plan.files[Number(selection[row.asset])]}</bdi>}
-        </>}
-      </div>)}
-      <div className="ui-toolbar">
-        <button type="button" className="ui-button ui-button--primary" disabled={blocked || !choices.length}
-          onClick={() => void run("apply")}>{t("Confirm reconnection") + " · " + choices.length}</button>
-        <button type="button" className="ui-button" disabled={pending} onClick={() => void run("cancel")}>{t("Cancel")}</button>
-      </div>
-    </>}
-  </details>;
+    {plan && <ReferenceRelinkReview plan={plan} disabled={disabled}
+      onApply={choices => void run("apply", choices)}
+      onCancel={() => void run("cancel")} />}
+  </>;
 }
