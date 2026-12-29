@@ -40,6 +40,8 @@ async function select() {
 it.each([
   ["a target outside the page", { ...plan.rows[0], asset: 9 }],
   ["a repeated target", plan.rows[0]],
+  ["a blank original path", { ...plan.rows[0], asset: 2, previous: "  " }],
+  ["an ambiguous conflict flag", { ...plan.rows[0], asset: 2, conflict: "false" }],
   ["a missing file", { ...plan.rows[0], asset: 2, matches: [1] }],
   ["a repeated candidate", { ...plan.rows[0], asset: 2, matches: [0, 0] }],
 ] as const)("rejects the entire preview with %s and releases only that ticket", async (_, row) => {

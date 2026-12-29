@@ -37,7 +37,7 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
 }) {
   const [active, setActive] = useState(false);
   const [items, setItems] = useState<Source[]>([]);
-  const [preview, setPreview] = useState<Preview>();
+  const [preview, setPreview] = useState<Preview & { loaded: boolean }>();
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const locked = disabled || pending || !libraryId;
@@ -47,7 +47,7 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
     setNotice("");
   }
   async function run(save: boolean) {
-    if (locked || !items.length || (save && !preview)) return;
+    if (locked || !items.length || (save && !preview?.loaded)) return;
     setPending(true);
     setNotice("");
     try {
@@ -56,11 +56,12 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
         ...(save ? { confirmedDigest: preview?.digest } : {}),
       } }) as Preview & { saved?: boolean; cancelled?: boolean };
       if (save) {
-        if (!result.saved && !result.cancelled) throw Error();
-        setNotice(result.saved ? (isolated ? t("Contact sheet download started.") : t("Contact sheet saved.")) : t("Save cancelled."));
+        if (result.cancelled) setNotice(t("Save cancelled."));
+        else if (result.saved === true) setNotice(isolated ? t("Contact sheet download started.") : t("Contact sheet saved."));
+        else throw Error();
       } else {
-        if (!result.base64 || !result.digest) throw Error();
-        setPreview(result);
+        if (result.cancelled || !result.base64 || !result.digest) throw Error();
+        setPreview({ ...result, loaded: false });
       }
     } catch (error) {
       if (String(error).includes("contact_sheet_changed") || String(error).includes("contact_sheet_missing_")) setPreview(undefined);
@@ -80,7 +81,7 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
         {active && <>
           <span>{items.length} / {limit}</span>
           <button type="button" className="ui-button" disabled={locked || !items.length} onClick={() => change([])}>{t("Clear selection")}</button>
-          <button type="button" className="ui-button ui-button--primary" disabled={locked || !items.length}
+          <button type="button" className="ui-button ui-button--primary" disabled={locked || !items.length || preview?.loaded === false}
             onClick={() => void run(!!preview)}>{preview ? (isolated ? t("Download sheet PNG") : t("Save PNG as…")) : t("Preview contact sheet")}</button>
         </>}
       </div>
@@ -90,7 +91,12 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
           <div>
             <SheetOrder items={items} locked={locked} change={change} />
           </div>
-          {preview && <img src={"data:image/png;base64," + preview.base64} alt={t("Contact sheet preview")} />}
+          {preview && <img src={"data:image/png;base64," + preview.base64} alt={t("Contact sheet preview")}
+            onLoad={() => setPreview({ ...preview, loaded: true })}
+            onError={() => {
+              setPreview(undefined);
+              setNotice(t("Could not prepare or save the contact sheet. Try again."));
+            }} />}
         </div>}
         <span role="status">{pending ? t("Preparing contact sheet…") : notice}</span>
       </>}
