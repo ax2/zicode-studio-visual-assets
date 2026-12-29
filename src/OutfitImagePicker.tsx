@@ -30,10 +30,11 @@ export function OutfitImagePicker({
 }) {
   const [page, setPage] = useState<PickerPage>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
   function close(image?: Image) {
     setPage(undefined);
+    setError("");
     opener.current?.focus();
     if (image) onSelect(image);
   }
@@ -44,19 +45,31 @@ export function OutfitImagePicker({
       active.current = false;
     };
   }, []);
+  async function readPage(after: number, query?: string) {
+    const value = (await request({ kind: "list", after, query: query || undefined })) as {
+      libraryId: string; page: NonNullable<PickerPage["results"]>;
+    };
+    const { assets, next } = value.page;
+    if (value.libraryId !== libraryId || !Array.isArray(assets)) throw Error("invalid_library_page");
+    // Both the catalog and the memory adapter page in ascending asset ID order.
+    let last = after;
+    for (const image of assets) {
+      if (!Number.isSafeInteger(image.id) || image.id <= last || typeof image.name !== "string")
+        throw Error("invalid_library_asset");
+      last = image.id;
+    }
+    if (next !== null && (!Number.isSafeInteger(next) || next <= after || next < last))
+      throw Error("invalid_library_cursor");
+    return value.page;
+  }
   async function list(query = "", cursors = [0]) {
     if (disabled || busy) return;
     setBusy(true);
     onBusyChange(true);
-    setError(false);
+    setError("");
     try {
-      const after = cursors[cursors.length - 1];
-      const value = (await request({ kind: "list", query: query || undefined, after })) as {
-        libraryId: string; page: NonNullable<PickerPage["results"]>;
-      };
-      if (value.libraryId !== libraryId || (value.page.next !== null && value.page.next <= after))
-        throw Error("invalid_library_page");
-      if (active.current) setPage({ query, cursors, results: value.page });
+      const results = await readPage(cursors[cursors.length - 1], query);
+      if (active.current) setPage({ query, cursors, results });
     } catch {
       if (active.current) setPage({ query, cursors });
     } finally {
@@ -70,23 +83,23 @@ export function OutfitImagePicker({
     if (disabled || busy) return;
     setBusy(true);
     onBusyChange(true);
-    setError(false);
+    setError("");
+    let imported = false;
     try {
-      const value = (await request({ kind: "import" })) as { cancelled?: boolean; assetId: number };
+      const value = (await request({ kind: "import" })) as { cancelled?: boolean; assetId: number; libraryId?: string };
       if (value.cancelled || !active.current) return;
-      const found = (await request({ kind: "list", after: value.assetId - 1 })) as {
-        page: { assets: Image[] };
-      };
+      imported = true;
+      if (!Number.isSafeInteger(value.assetId) || value.assetId < 1 ||
+          (value.libraryId !== undefined && value.libraryId !== libraryId)) throw Error("invalid_import");
+      const { assets } = await readPage(value.assetId - 1);
       if (!active.current) return;
+      if (assets[0]?.id !== value.assetId) throw Error("missing_import");
       setPage(undefined);
-      onSelect(
-        found.page.assets.find((image) => image.id === value.assetId) ?? {
-          id: value.assetId,
-          name: t("Selected image"),
-        },
-      );
+      onSelect(assets[0]);
     } catch {
-      if (active.current) setError(true);
+      if (active.current) setError(imported
+        ? t("Could not verify the imported image. Check the library before importing again.")
+        : t("Could not select this image. Retry the selection."));
     } finally {
       if (active.current) {
         setBusy(false);
@@ -122,7 +135,7 @@ export function OutfitImagePicker({
         </>
       )}
       {page && <PickerSearch page={page} list={list} close={close} />}
-      {error && <p role="alert">{t("Could not select this image. Retry the selection.")}</p>}
+      {error && <p role="alert">{error}</p>}
     </fieldset>
   );
 }
