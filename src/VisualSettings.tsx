@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { t, type StudioModelList, type StudioModelRef, type StudioModels } from "@zicode/studio-sdk";
 
 export type SettingsPage = {
@@ -23,15 +23,16 @@ function StudioSelection({ models, disabled, onBusy }: {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  function display(value: StudioModelList) {
+  const display = useCallback((value: StudioModelList) => {
     setChoice(modelKey(value.selection));
     setList(value);
-  }
+  }, []);
   useEffect(() => {
     let current = true;
     setLoading(true);
     setError("");
     setSaved(false);
+    if (revision > 0) setChoice("");
     setList(undefined);
     void models.load().then(value => {
       if (current) display(value);
@@ -41,7 +42,7 @@ function StudioSelection({ models, disabled, onBusy }: {
       if (current) setLoading(false);
     });
     return () => { current = false; };
-  }, [models, revision]);
+  }, [models, revision, display]);
 
   const model = list?.models.find(item => modelKey(item) === choice);
   const local = list?.effective?.provider === "app-local" ? list.effective : null;
@@ -135,7 +136,7 @@ export function VisualSettings({ page, isolated, busy, dirty, children }: {
       </header>
       <section className="ui-card visual-settings-shared">
         <h3>{t("Studio shared model")}</h3>
-        {!isolated && <p>{t("This choice applies to Visual assets. Image generation uses a separate service.")}</p>}
+        {!isolated && <p>{t("Text and image choices are separate. Advanced image jobs keep their own service.")}</p>}
         {isolated ? <>
           <p>{t("Choose a Studio alias or configure this app independently.")}</p>
           {page.showSharedSettings && <button className="ui-button" type="button" onClick={page.showSharedSettings}>
@@ -146,7 +147,7 @@ export function VisualSettings({ page, isolated, busy, dirty, children }: {
       </section>
       {isolated ? <section className="ui-card visual-settings-shared">
         <h3>{t("Image model settings")}</h3>
-        <p>{t("Image generation is offline in this preview. Configure an image service in Studio.")}</p>
+        <p>{t("Select an image alias for text to image. Advanced jobs require the desktop.")}</p>
       </section> : <fieldset disabled={saving} onChange={() => setDiscard(false)}>{children}</fieldset>}
     </section>
   );

@@ -4,6 +4,7 @@ import type { SavedAtlasSource } from "./AnimationPanel";
 import { AssetLibrary, type Invoke } from "./AssetLibrary";
 import { CreationWorkspace } from "./CreationWorkspace";
 import { type CreationWorkflowId, creationWorkflows } from "./creation-workflows";
+import { StudioImage } from "./StudioImage";
 import { OutfitWorkspace } from "./OutfitWorkspace";
 
 export type { Invoke } from "./AssetLibrary";
@@ -75,6 +76,7 @@ export function VisualAssetsApp({ models, showSharedSettings, ...props }: {
         </>
       )}
       {view === "library" && <div hidden={settingsOpen}><AssetLibrary {...props} atlasSource={atlasSource} /></div>}
+      {view === "generate" && models?.imageV1 && !settingsOpen && <StudioImage models={models.imageV1}/>}
       {(creation || settingsOpen) && (
         <OutfitWorkspace
           {...props}

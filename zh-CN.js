@@ -208,7 +208,7 @@ export default {
   "Not configured": "未配置",
   "Unavailable": "不可用",
   "Studio shared model": "Studio 共享模型",
-  "This choice applies to Visual assets. Image generation uses a separate service.": "此选择仅用于视觉中心。图像生成使用单独配置的图像服务。",
+  "Text and image choices are separate. Advanced image jobs keep their own service.": "文本与图像可分别选择模型。高级图像任务保留专用服务。",
   "Model for Visual assets": "视觉中心使用的模型",
   "Follow Studio default": "跟随 Studio 默认模型",
   "Effective model": "当前生效模型",
@@ -224,7 +224,7 @@ export default {
   "Discard and go back": "放弃修改并返回",
   "Choose a Studio alias or configure this app independently.": "可以选择 Studio 模型别名，也可以为本应用独立配置。",
   "View Studio settings": "查看 Studio 设置",
-  "Image generation is offline in this preview. Configure an image service in Studio.": "当前为离线预览。请在 Studio 的视觉中心设置中配置图像服务。",
+  "Select an image alias for text to image. Advanced jobs require the desktop.": "选择图像别名可使用文生图。高级任务需要桌面端。",
   "Use an OpenAI Images-compatible endpoint. Availability depends on the provider and model.":
     "使用兼容 OpenAI Images 的接口，实际可用能力取决于供应商和模型。",
   "Image API base URL": "图像接口基础地址",

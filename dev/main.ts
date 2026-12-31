@@ -1,4 +1,4 @@
-import { loadStudioSettings, showStudioSettings } from "../sdk/standalone-settings";
+import { loadStudioSettings, showStudioSettings, standaloneModels } from "../sdk/standalone-settings";
 import { setLocale } from "@zicode/studio-sdk";
 import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
@@ -84,7 +84,8 @@ const container = document.querySelector<HTMLElement>("#app")!;
 async function start() {
   if (demo) await demo.seed();
   else for (const sample of examples()) await library({kind:"addPreview",...sample});
-  const app = setupVisualAssetsApp({invoke,isolated:true,showSharedSettings:showStudioSettings,getTarget:()=>({workspaceId})});
+  const app = setupVisualAssetsApp({invoke,isolated:true,showSharedSettings:showStudioSettings,
+    models:{...standaloneModels(), imageV1:standaloneModels("image")},getTarget:()=>({workspaceId})});
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());
 }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale, type StudioModels, type StudioModelList } from "@zicode/studio-sdk";
+import { StudioImage } from "./StudioImage";
 import { setupVisualAssetsApp } from "./index";
 import { type Invoke, VisualAssetsApp } from "./VisualAssetsApp";
 
@@ -20,6 +21,29 @@ function service() {
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const change = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 afterEach(() => { cleanup(); setLocale("zh-CN"); });
+
+it("confirms the selected alias once and rejects a provider URL without loading it", async()=>{
+  const models=service();
+  const image={...shared,name:"Ink",modelId:"art",kind:"image" as const};
+  models.load.mockResolvedValue({...follows,models:[image],effective:image});
+  models.request.mockResolvedValue({model:image,text:"https://fixture.invalid/image",usage:{},inherited:true});
+  const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  const lang=document.documentElement.lang;
+  document.documentElement.lang="en";
+  try {
+    render(<StudioImage models={models}/>);
+    await screen.findByText(/Ink/);
+    change("Image prompt","lake");
+    click("Review and generate");
+    expect(models.request).not.toHaveBeenCalled();
+    click("Review and generate");
+    await screen.findByRole("alert");
+    expect(models.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      prompt:"lake",confirmed:true,fingerprint:shared.fingerprint,revision:"1"
+    }));
+    expect(screen.queryByRole("img")).toBeNull();
+  } finally {document.documentElement.lang=lang;confirm.mockRestore();}
+});
 
 it("uses the injected Studio service with its revision, supports following default and never sends", async () => {
   setLocale("en");
