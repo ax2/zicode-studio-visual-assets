@@ -206,7 +206,6 @@ export default {
   "Settings": "设置",
   "Back": "返回",
   "Not configured": "未配置",
-  "Unavailable": "不可用",
   "Studio shared model": "Studio 共享模型",
   "This choice applies to Visual assets. Image generation uses a separate service.": "此选择仅用于视觉中心。图像生成使用单独配置的图像服务。",
   "Model for Visual assets": "视觉中心使用的模型",
