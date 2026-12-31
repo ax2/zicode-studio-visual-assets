@@ -13,24 +13,24 @@
 .visual-assets-workflow > .ui-button {
   margin-block-start: auto;
 }
-.visual-image-picker {
+.visual-assets-root .visual-image-picker {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.visual-image-picker > button {margin: var(--space-1) var(--space-1) var(--space-1) 0;}
-.visual-picker-search {
+.visual-assets-root .visual-image-picker > button {margin: var(--space-1) var(--space-1) var(--space-1) 0;}
+.visual-assets-root .visual-picker-search {
   display: grid;
   gap: var(--space-2);
   margin-block-start: var(--space-3);
 }
-.visual-picker-search .ui-input {
+.visual-assets-root .visual-picker-search .ui-input {
   flex: 1 1 12rem;
   min-inline-size: 0;
 }
 @container (max-width: 38rem) {
-  .visual-picker-search .ui-input {flex-basis: 100%;}
+  .visual-assets-root .visual-picker-search .ui-input {flex-basis: 100%;}
 }
-.visual-picker-results {
+.visual-assets-root .visual-picker-results {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--space-2);
@@ -38,7 +38,7 @@
   max-block-size: 36vh;
   overflow: auto;
 }
-.visual-picker-results .ui-button {
+.visual-assets-root .visual-picker-results .ui-button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
@@ -47,7 +47,7 @@
   white-space: normal;
   block-size: auto;
 }
-.visual-picker-results span {color: var(--text-muted);}
+.visual-assets-root .visual-picker-results span {color: var(--text-muted);}
 .visual-assets-outfit img {
   max-inline-size: 100%;
   object-fit: contain;
