@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { t } from "@zicode/studio-sdk";
 import type { Invoke } from "./AssetLibrary";
-import { SheetOrder, type SheetItem as Source } from "./SheetOrder";
+import { sheetAssetLabel, SheetOrder, type SheetItem as Source } from "./SheetOrder";
 type Preview = { base64: string; digest: string };
 const limit = 16;
 const Sheet = createContext<{
@@ -11,15 +11,19 @@ const Sheet = createContext<{
 } | null>(null);
 
 export function SheetChoice({ asset }: { asset: Source }) {
+  const hintId = useId();
   const sheet = useContext(Sheet);
   if (!sheet) return null;
   const { items, disabled, change } = sheet;
   const position = items.findIndex(item => item.id === asset.id);
+  const assetLabel = position >= 0 ? sheetAssetLabel(items, asset) : undefined;
   return <label>
-    <input type="checkbox" checked={position >= 0} aria-label={t("Add to contact sheet") + " · " + asset.name}
+    <input type="checkbox" checked={position >= 0} aria-describedby={assetLabel ? hintId : undefined}
+      aria-label={t("Add to contact sheet") + " · " + asset.name}
       disabled={disabled || (position < 0 && items.length >= limit)}
       onChange={() => change(position < 0 ? [...items, { id: asset.id, name: asset.name }] : items.filter(item => item.id !== asset.id))} />
     {position < 0 ? t("Add to contact sheet") : t("Contact sheet") + " · " + (position + 1)}
+    {assetLabel && <> · <span className="ui-badge" id={hintId}>{assetLabel}</span></>}
   </label>;
 }
 
@@ -35,6 +39,7 @@ function message(error: unknown) {
 export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolated, children }: {
   invoke: Invoke; workspaceId: string; libraryId?: string; disabled: boolean; isolated?: boolean; children: ReactNode;
 }) {
+  const selectionButton = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState(false);
   const [items, setItems] = useState<Source[]>([]);
   const [preview, setPreview] = useState<Preview & { loaded: boolean }>();
@@ -45,6 +50,11 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
     setItems(next);
     setPreview(undefined);
     setNotice("");
+  }
+  function editOrder(next: Source[]) {
+    // Clearing disables the command and removing the last row unmounts its button.
+    if (!next.length) selectionButton.current?.focus();
+    change(next);
   }
   async function run(save: boolean) {
     if (locked || !items.length || (save && !preview?.loaded)) return;
@@ -74,13 +84,13 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
   return <>
     <section className="visual-contact-sheet" aria-label={t("Contact sheet")}>
       <div className="ui-toolbar">
-        <button type="button" className="ui-button" aria-expanded={active} disabled={locked}
+        <button ref={selectionButton} type="button" className="ui-button" aria-expanded={active} disabled={locked}
           onClick={() => { change([]); setActive(!active); }}>
           {active ? t("Exit selection") : t("Create contact sheet")}
         </button>
         {active && <>
           <span>{items.length} / {limit}</span>
-          <button type="button" className="ui-button" disabled={locked || !items.length} onClick={() => change([])}>{t("Clear selection")}</button>
+          <button type="button" className="ui-button" disabled={locked || !items.length} onClick={() => editOrder([])}>{t("Clear selection")}</button>
           <button type="button" className="ui-button ui-button--primary" disabled={locked || !items.length || preview?.loaded === false}
             onClick={() => void run(!!preview)}>{preview ? (isolated ? t("Download sheet PNG") : t("Save PNG as…")) : t("Preview contact sheet")}</button>
         </>}
@@ -89,7 +99,7 @@ export function ContactSheet({ invoke, workspaceId, libraryId, disabled, isolate
         <span>{t("Choose up to 16 images in order. The PNG includes numbers only, without filenames or paths.")}</span>
         {items.length > 0 && <div className="visual-sheet-review">
           <div>
-            <SheetOrder items={items} locked={locked} change={change} />
+            <SheetOrder items={items} locked={locked} change={editOrder} />
           </div>
           {preview && <img src={"data:image/png;base64," + preview.base64} alt={t("Contact sheet preview")}
             onLoad={() => setPreview({ ...preview, loaded: true })}
