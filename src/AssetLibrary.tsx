@@ -23,6 +23,7 @@ import {
 } from "./Collections";
 import { ImportResults } from "./ImportResults";
 import { useLibraryImports } from "./useLibraryImports";
+import { useLibraryRefresh } from "./useLibraryRefresh";
 import { ReferenceRelink } from "./ReferenceRelink";
 import { ReferenceSource, referenceMessage } from "./ReferenceSource";
 
@@ -73,9 +74,7 @@ export function AssetLibrary({
   } | null>(null);
   const library = loadedLibrary?.workspaceId === workspaceId ? loadedLibrary : null;
   const [cursors, setCursors] = useState([0]);
-  const [pageRefresh, setRefresh] = useState(0);
-  const [metadataRevision, setMetadataRevision] = useState(0);
-  const refresh = pageRefresh + metadataRevision;
+  const { pageRefresh, refresh, searchRevision, refreshPage, refreshMetadata, refreshLibrary, refreshTags } = useLibraryRefresh();
   const gallery = useMemo(() => ({ workspaceId, libraryId: library?.id }), [workspaceId, library?.id]);
   const editScope = useRef<typeof gallery | null>(null);
   const [repair, setRepair] = useState<{ workspace: string; refresh: number; count: number }>();
@@ -116,20 +115,23 @@ export function AssetLibrary({
   }), [invoke, workspaceId, after, query, tag, collectionId, duplicatesOnly, pageRefresh]);
   const [loadedPage, setLoadedPage] = useState<{ page: typeof page; data: Listing } | null>(null);
   const listing = loadedPage?.page === page ? loadedPage.data : null;
+  function reloadPage() {
+    setCursors([0]);
+    refreshPage();
+  }
   const reloadLibrary = useCallback(() => {
     setCursors([0]);
-    setRefresh((value) => value + 1);
-  }, []);
+    refreshLibrary();
+  }, [refreshLibrary]);
   const { importing, receipt, importImages } = useLibraryImports(
     invoke, gallery, reloadLibrary, setError,
   );
   const busy = loading || importing;
-  const refreshLibrary = useCallback(() => setRefresh((value) => value + 1), []);
 
   function applyFilters(nextTag = tagInput) {
     setQuery(searchInput.trim());
     setTag(nextTag.trim());
-    reloadLibrary();
+    reloadPage();
   }
 
   useLayoutEffect(() => {
@@ -259,11 +261,11 @@ export function AssetLibrary({
     if (gallery !== editScope.current) return;
     if (edit.kind === "delete" && edit.id === collectionId) {
       setCollectionId("");
-      reloadLibrary();
+      reloadPage();
     } else if (edit.kind === "membership") {
-      setMetadataRevision(value => value + 1);
+      refreshMetadata();
     } else {
-      setRefresh((value) => value + 1);
+      refreshPage();
     }
   }
 
@@ -281,7 +283,7 @@ export function AssetLibrary({
           revision: 1,
         },
       })) as { updated?: boolean };
-      if (result.updated) setRefresh((value) => value + 1);
+      if (result.updated) refreshLibrary();
     } catch (reason) {
       setError(t(referenceMessage(reason, "Could not reconnect the source image.")));
     } finally {
@@ -315,7 +317,7 @@ export function AssetLibrary({
           type="button"
           className="ui-button"
           disabled={busy}
-          onClick={() => setRefresh((value) => value + 1)}
+          onClick={refreshLibrary}
         >
           {t("Refresh")}
         </button>
@@ -326,7 +328,7 @@ export function AssetLibrary({
       )}
       {listing && <ReferenceRelink key={JSON.stringify([workspaceId, listing.libraryId])}
         invoke={invoke} workspaceId={workspaceId} libraryId={listing.libraryId} assets={listing.page.assets}
-        disabled={busy || backupBusy} onUpdated={count => { setRepair({ workspace: workspaceId, refresh: refresh + 1, count }); setRefresh(value => value + 1); }} />}
+        disabled={busy || backupBusy} onUpdated={count => { setRepair({ workspace: workspaceId, refresh: refresh + 1, count }); refreshLibrary(); }} />}
       {openedArchive && (
         <GenerationArchiveDetail
           key={JSON.stringify([openedArchive.workspaceId, openedArchive.libraryId, openedArchive.attemptId, openedArchive.archived.filename, openedArchive.archived.sha256])}
@@ -387,7 +389,7 @@ export function AssetLibrary({
             setQuery("");
             setTagInput("");
             setTag("");
-            reloadLibrary();
+            reloadPage();
           }}
         >
           {t("Clear search")}
@@ -420,6 +422,7 @@ export function AssetLibrary({
         <SemanticSearch
           key={JSON.stringify([workspaceId, sceneId, library.id, isolated])}
           invoke={invoke}
+          revision={searchRevision}
           sceneId={isolated ? undefined : sceneId}
           workspaceId={workspaceId}
           libraryId={library.id}
@@ -543,7 +546,7 @@ export function AssetLibrary({
             {asset.creationJobId && <CreationSource id={asset.creationJobId} invoke={invoke} workspaceId={workspaceId} sceneId={sceneId} libraryId={listing.libraryId} />}
             {!isolated && sceneId && <VisionLabels key={JSON.stringify([listing.libraryId,asset.id,asset.digest,sceneId,asset.vision?.map(r=>r.id)])} invoke={invoke}
                 workspaceId={workspaceId} sceneId={sceneId} libraryId={listing.libraryId} assetId={asset.id} digest={asset.digest}
-                preview={previews[asset.id]?.url??""} records={asset.vision??[]} refresh={()=>setRefresh(value=>value+1)} />}
+                preview={previews[asset.id]?.url??""} records={asset.vision??[]} refresh={refreshLibrary} />}
             <PreviewLabels key={listing.libraryId + asset.digest}
               saved={asset.previewLabels ?? []} available={Boolean(previews[asset.id]?.url)} disabled={busy || backupBusy}
               onSave={async labels => {
@@ -551,7 +554,7 @@ export function AssetLibrary({
                   kind: "setPreviewLabels", libraryId: listing.libraryId, assetId: asset.id,
                   digest: asset.digest, previous: asset.previewLabels ?? [], labels,
                 } });
-                setRefresh(value => value + 1);
+                refreshLibrary();
               }}
             />
             <AssetTags
@@ -571,7 +574,7 @@ export function AssetLibrary({
                     tags,
                   },
                 });
-                if (gallery === editScope.current) setMetadataRevision(value => value + 1);
+                if (gallery === editScope.current) refreshTags();
               }}
               onSaved={(restoreEditFocus) => {
                 if (restoreEditFocus) {

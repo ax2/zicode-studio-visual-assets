@@ -423,7 +423,24 @@
 .visual-recipe-saved dt {font-weight: 600; margin-block-start: var(--space-2);}
 .visual-recipe-saved dd {white-space: pre-wrap;}
 .visual-assets-search-results img {max-inline-size: 100%; max-block-size: 16rem; object-fit: contain;}
-.visual-assets-search-results li {overflow-wrap: anywhere;}
+.visual-search-matches {
+  padding-inline-start: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.visual-search-matches li::marker {color: var(--text-muted);}
+.visual-search-matches li + li {margin-block-start: var(--space-1);}
+.visual-search-matches .ui-toolbar {flex-wrap: wrap;}
+.visual-search-matches .ui-button {
+  max-inline-size: 100%;
+  block-size: auto;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.visual-search-matches .ui-button bdi {min-inline-size: 0;}
+.visual-search-matches .ui-button[aria-expanded="true"] {border-color: var(--accent);}
+.visual-search-preview {margin-block: var(--space-2);}
+.visual-search-preview img {display: block;}
 .visual-assets-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   align-items: start;
