@@ -222,7 +222,7 @@ export default {
   "Discard unsaved image model changes?": "放弃未保存的图像模型修改吗？",
   "Keep editing": "继续编辑",
   "Discard and go back": "放弃修改并返回",
-  "Standalone preview is read-only. Change shared models in Studio.": "独立预览只能查看共享设置，请在 Studio 中修改模型。",
+  "Choose a Studio alias or configure this app independently.": "可以选择 Studio 模型别名，也可以为本应用独立配置。",
   "View Studio settings": "查看 Studio 设置",
   "Image generation is offline in this preview. Configure an image service in Studio.": "当前为离线预览。请在 Studio 的视觉中心设置中配置图像服务。",
   "Use an OpenAI Images-compatible endpoint. Availability depends on the provider and model.":

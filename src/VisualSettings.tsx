@@ -44,7 +44,8 @@ function StudioSelection({ models, disabled, onBusy }: {
   }, [models, revision]);
 
   const model = list?.models.find(item => modelKey(item) === choice);
-  const unavailable = choice !== "" && !model;
+  const local = list?.effective?.provider === "app-local" ? list.effective : null;
+  const unavailable = choice !== "" && !model && choice !== modelKey(local);
   const canApply = list && !disabled && !unavailable && choice !== modelKey(list.selection);
   async function apply() {
     if (!list || !canApply) return;
@@ -71,12 +72,13 @@ function StudioSelection({ models, disabled, onBusy }: {
       {list && (
         <>
           <p>{t("Effective model")} · <strong translate="no">{list.effective
-            ? list.effective.provider + " / " + list.effective.modelId : t("Unavailable")}</strong></p>
+            ? [list.effective.alias,list.effective.provider + " / " + list.effective.modelId].filter(Boolean).join(" · ") : t("Unavailable")}</strong></p>
           <label>
             {t("Model for Visual assets")}
             <select className="ui-select" value={choice} disabled={disabled}
               onChange={event => { setChoice(event.target.value); setSaved(false); }}>
               <option value="">{t("Follow Studio default")}</option>
+              {local && <option disabled value={modelKey(local)}>{local.name}</option>}
               {unavailable && <option disabled value={choice}>{t("Unavailable")} · {list.selection?.modelId}</option>}
               {list.models.map(model => (
                 <option key={modelKey(model)} value={modelKey(model)} translate="no">
@@ -95,6 +97,7 @@ function StudioSelection({ models, disabled, onBusy }: {
         <button type="button" className="ui-button" disabled={disabled || loading}
           onClick={() => setRevision(value => value + 1)}>{t("Refresh models")}</button>
         <button type="button" className="ui-button" disabled={disabled}
+          title={document.documentElement.lang.startsWith("zh")?"别名与独立配置":"Aliases and local models"}
           onClick={() => {
             try { models.openSettings(); }
             catch { setError(t("Open Settings → Models in Studio to manage providers.")); }
@@ -134,7 +137,7 @@ export function VisualSettings({ page, isolated, busy, dirty, children }: {
         <h3>{t("Studio shared model")}</h3>
         {!isolated && <p>{t("This choice applies to Visual assets. Image generation uses a separate service.")}</p>}
         {isolated ? <>
-          <p>{t("Standalone preview is read-only. Change shared models in Studio.")}</p>
+          <p>{t("Choose a Studio alias or configure this app independently.")}</p>
           {page.showSharedSettings && <button className="ui-button" type="button" onClick={page.showSharedSettings}>
             {t("View Studio settings")}</button>}
         </> : page.models ? (
