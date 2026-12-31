@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import { referenceMessage } from "./ReferenceSource";
 
@@ -19,10 +19,10 @@ function normalize(value: string) {
 // so a hit beyond the first 50 is visible next to the rest of its group.
 function filterGroups(groups: Copy[][], text: string, availability: string) {
   const query = normalize(text.trim());
-  if (!query && !availability) return { groups };
+  if (!query && !availability) return { groups: groups.map(copies => ({ id: copies[0].id, copies })) };
 
   const hits = new Set<Copy>();
-  const results: Copy[][] = [];
+  const results: { id: number; copies: Copy[] }[] = [];
   let entries = 0;
   for (const group of groups) {
     const matched: Copy[] = [];
@@ -38,7 +38,8 @@ function filterGroups(groups: Copy[][], text: string, availability: string) {
       }
     }
     if (matched.length) {
-      results.push(matched.concat(others));
+      // The first match changes as filters change. Keep the original group identity.
+      results.push({ id: group[0].id, copies: matched.concat(others) });
       entries += group.length;
     }
   }
@@ -48,13 +49,20 @@ function filterGroups(groups: Copy[][], text: string, availability: string) {
 function Copies({ items, title, hits }: { items: Copy[]; title: string; hits?: Set<Copy> }) {
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(50);
+  const list = useRef<HTMLUListElement>(null);
+
+  // Reordered matches start at the top. Expanding more copies keeps the current position.
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [items]);
+
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <bdi>{title}</bdi>
       </summary>
       {open && (
-        <ul className="asset-copy-list">
+        <ul ref={list} className="asset-copy-list">
           {items.slice(0, limit).map((copy) => (
             <li key={copy.id}>
               <div>
@@ -135,9 +143,9 @@ export function DuplicateReviewResults({ report, isolated }: { report: Report; i
           title={(isolated ? t("Unavailable copies") : t("Unavailable originals")) + " · " + report.unavailable.length}
         />
       )}
-      {groups.slice(0, limit).map((group) => (
+      {groups.slice(0, limit).map(({ id, copies: group }) => (
         <Copies
-          key={group[0].id}
+          key={id}
           items={group}
           hits={hits}
           title={
