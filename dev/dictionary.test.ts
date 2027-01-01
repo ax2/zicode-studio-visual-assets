@@ -8,6 +8,10 @@ it("keeps application translations separate from the shared Studio dictionary", 
   expect(duplicates).toEqual([]);
 });
 
+it("uses the Studio PNG download label", () => {
+  expect(t("Download PNG", "zh-CN")).toBe("下载 PNG 图片");
+});
+
 it("uses the shared unavailable label in model settings", () => {
   expect(t("Unavailable", "zh-CN")).toBe("不可用");
   expect(t("Unavailable", "en")).toBe("Unavailable");

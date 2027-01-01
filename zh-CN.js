@@ -218,7 +218,7 @@ export default {
   "Send this prompt to generate one image? Fees may apply.": "发送以下描述生成一张图片？可能产生费用。",
   "No valid image. Refresh and check the model.": "未获得有效图片，请刷新后核对模型。",
   "Generated result": "生成的图片",
-  "Download PNG": "下载图片",
+  "Download PNG": "下载 PNG 图片",
   "Text and image choices are separate. Advanced image jobs keep their own service.": "文本与图像可分别选择模型。高级图像任务保留专用服务。",
   "Model for Visual assets": "视觉中心使用的模型",
   "Follow Studio default": "跟随 Studio 默认模型",

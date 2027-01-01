@@ -47,6 +47,7 @@ const filter = (name: string) => fireEvent.click(screen.getByRole("button", { na
 
 it("discards even hidden choices without changing any reference", async () => {
   const { invoke, onUpdated } = await preview();
+  expect(screen.getByRole("group", { name: "Filter references" }).tagName).toBe("FIELDSET");
   filter("No matching original · 1");
   expect(screen.getByText("Hidden references included in this update · 1")).toBeTruthy();
   fireEvent.click(screen.getByText("Cancel"));

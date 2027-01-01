@@ -120,8 +120,9 @@ it("moves across pages by keyboard and pointer, then saves only the new preview 
 
 it("keeps 16 slots, renumbers after removal and locks ordering during preview", async () => {
   const invoke = vi.fn<Invoke>().mockResolvedValue({ digest: "sixteen", base64: "YWJj" });
+  const assets = Array.from({ length: 17 }, (_, i) => ({ id: i + 1, name: "sample.png" }));
   render(<ContactSheet libraryId="qa" workspaceId="A" invoke={invoke} disabled={false}>
-    {Array.from({ length: 17 }, (_, i) => <SheetChoice key={i} asset={{ id: i + 1, name: "sample.png" }} />)}
+    {assets.map(asset => <SheetChoice key={asset.id} asset={asset} />)}
   </ContactSheet>);
   click("Create contact sheet");
   const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
