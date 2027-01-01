@@ -117,6 +117,48 @@ const filterText = (value: string) =>
 const filterStatus = (value: string) =>
   fireEvent.change(screen.getByLabelText("Copy availability"), { target: { value } });
 
+it("keeps the same visible group expanded when a different copy becomes the first match", async () => {
+  const assets = Array.from({ length: 52 }, (_, i) => ({
+    ...a, id: i + 1, name: i === 51 ? "coast.png" : "sky-" + i + ".png",
+  }));
+  const invoke = vi.fn<Invoke>(async (_, { request }) => {
+    const { kind, assetId } = request as { kind: string; assetId: number };
+    if (kind === "list") return { libraryId: "lib", page: {
+      assets: [...assets, { ...b, id: 53 }, { ...b, id: 54 }], next: null,
+    } };
+    return { relative: null, problem: assetId === 52 ? "reference_volume_offline" : null };
+  });
+  open(invoke);
+  await screen.findByText("2 groups · 54 entries · 1 unavailable");
+  filterText("coast");
+  fireEvent.click(screen.getByText(/coast.png · 52/));
+  const more = await screen.findByText("Show more copies");
+  const list = screen.getByRole("list");
+  list.scrollTop = 300;
+  fireEvent.click(more);
+  expect(list.scrollTop).toBe(300);
+  const rows = () => screen.queryAllByRole("listitem");
+  expect(rows()).toHaveLength(52);
+
+  filterText("sky-");
+  expect(screen.getByRole("list").scrollTop).toBe(0);
+  expect(rows()).toHaveLength(52);
+  expect(rows()[0].textContent).toContain("sky-0.png");
+  expect(rows()[51].textContent).toContain("Other copy (no match)");
+  filterText("");
+  filterStatus("unavailable");
+  expect(rows()[0].textContent).toContain("coast.png");
+  filterStatus("available");
+  expect(rows()[0].textContent).toContain("sky-0.png");
+  expect(rows()).toHaveLength(52);
+  fireEvent.click(screen.getByText("Clear report filters"));
+  expect(rows()).toHaveLength(52);
+  expect(invoke).toHaveBeenCalledTimes(55);
+  fireEvent.click(screen.getByText("Check originals"));
+  await screen.findByText("2 groups · 54 entries · 1 unavailable");
+  expect(rows()).toHaveLength(0);
+});
+
 it("searches the entire report before both display limits and keeps comparison copies without rereading files", async () => {
   // The first 20 groups have two entries each. Group 21 spans both pages.
   const assets = Array.from({ length: 92 }, (_, index) => {

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isImeComposing, t } from "@zicode/studio-sdk";
-import { OutfitImagePreview } from "./OutfitImagePreview";
+import { SemanticMatches, type Hit } from "./SemanticMatches";
 import type { Invoke } from "./AssetLibrary";
 
 type Model = { provider: string; model: string; name: string; endpoint: string };
-type Hit = { id: number; name: string; matched: string[] };
 type RankingInput = { query: string; concepts: string[] };
 type SearchResult = {
+  revision: number;
   concepts: string[];
   matches: Hit[];
   started: number;
@@ -37,11 +37,13 @@ export function SemanticSearch({
   workspaceId,
   sceneId,
   libraryId,
+  revision = 0,
 }: {
   invoke: Invoke;
   workspaceId: string;
   sceneId?: string;
   libraryId: string;
+  revision?: number;
 }) {
   const [models, setModels] = useState<Model[]>([]);
   const [selected, setSelected] = useState("");
@@ -51,7 +53,10 @@ export function SemanticSearch({
   const [result, setResult] = useState<SearchResult | null>(null);
   const [pendingRanking, setPendingRanking] = useState<RankingInput | null>(null);
 
-  const [preview, setPreview] = useState<Hit | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const stale = result !== null && result.revision !== revision;
+  const latestRevision = useRef(revision);
+  useLayoutEffect(() => { latestRevision.current = revision; }, [revision]);
   const lifecycle = useRef(0);
   useEffect(() => () => { lifecycle.current += 1; }, []);
   const composing = useRef(false);
@@ -69,7 +74,9 @@ export function SemanticSearch({
     let modelMs: number | undefined;
     const epoch = lifecycle.current;
     const current = () => lifecycle.current === epoch;
+    // Updating a stale ranking reuses the confirmed terms, even for a model search.
     let ranking = load ? null : pendingRanking;
+    if (!load && stale) ranking = { query: query.trim(), concepts: result.concepts };
     setBusy(true);
     setError("");
     try {
@@ -105,7 +112,8 @@ export function SemanticSearch({
       }
       // Cancelling model review keeps the previous result. Ranking always replaces it.
       setPreview(null);
-      setResult(null);
+      if (!stale) setResult(null);
+      const rankingRevision = latestRevision.current;
       const localStart = performance.now();
       const page = (await request({
         kind: "searchConcepts",
@@ -116,7 +124,7 @@ export function SemanticSearch({
       const localMs = performance.now() - localStart;
       if (!Array.isArray(page.matches)) throw Error("invalid_matches");
       setPendingRanking(null);
-      setResult({ concepts: ranking.concepts, matches: page.matches, started, localMs, modelMs });
+      setResult({ revision: rankingRevision, concepts: ranking.concepts, matches: page.matches, started, localMs, modelMs });
     } catch (e) {
       if (!current()) return;
       setPreview(null);
@@ -145,9 +153,11 @@ export function SemanticSearch({
   return (
     <details className="visual-assets-tool visual-assets-search-results">
       <summary>{t("Semantic search")}</summary>
-      <p>{t(selected
-        ? "Send a search phrase to the selected model, then rank matching filenames and labels on this device."
-        : "Search filenames and saved labels across this library without sending the phrase to a model. OCR text is not indexed automatically.")}</p>
+      <p>{t(!selected
+        ? "Search filenames and saved labels across this library without sending the phrase to a model. OCR text is not indexed automatically."
+        : stale || pendingRanking
+          ? "Reuse the previous search terms on this device without contacting the model again."
+          : "Send a search phrase to the selected model, then rank matching filenames and labels on this device.")}</p>
       <div className="ui-toolbar">
         {sceneId && <button
           type="button"
@@ -219,38 +229,23 @@ export function SemanticSearch({
           aria-disabled={busy || undefined}
           onClick={reviewSearch}
         >
-          {t(pendingRanking ? "Retry local search" : selected ? "Review model search" : "Search on this device")}
+          {t(stale ? "Refresh local results" : pendingRanking ? "Retry local search" : selected ? "Review model search" : "Search on this device")}
         </button>
       </div>
       {busy && <p role="status">{t("Loading...")}</p>}
       {error && <p role="alert">{error}</p>}
-      {result && (
+      {stale && <p role="status">{t("Library changed. Refresh on this device using the same search terms.")}</p>}
+      {result && !stale && (
         <div>
           {result.concepts.length > 0 && <p>{result.concepts.join(" · ")}</p>}
           {result.matches.length ? (
-            <ol>
-              {result.matches.map((hit) => (
-                <li key={hit.id}>
-                  <button type="button" className="ui-button" onClick={() => setPreview(hit)}>
-                    {hit.name}
-                  </button>{" "}
-                  · {hit.matched.join("、")}
-                </li>
-              ))}
-            </ol>
+            <SemanticMatches request={request} libraryId={libraryId} matches={result.matches}
+              selected={preview} onSelect={setPreview} />
           ) : (
             <p>{t("No matching assets")}</p>
           )}
           <SearchTiming result={result} />
         </div>
-      )}
-      {result && preview && (
-        <OutfitImagePreview
-          request={request}
-          libraryId={libraryId}
-          assetId={preview.id}
-          label={preview.name}
-        />
       )}
     </details>
   );

@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { t } from "@zicode/studio-sdk";
 import type { LibraryRequest } from "./OutfitImagePicker";
 
-export function OutfitImagePreview(props: {
+type PreviewProps = {
   request: LibraryRequest;
   libraryId: string;
   assetId: number;
   label: string;
-}) {
+  onRetry?: () => void;
+};
+
+export function OutfitImagePreview(props: PreviewProps) {
   return <Preview key={JSON.stringify([props.libraryId, props.assetId])} {...props} />;
 }
 
@@ -16,12 +19,8 @@ function Preview({
   libraryId,
   assetId,
   label,
-}: {
-  request: LibraryRequest;
-  libraryId: string;
-  assetId: number;
-  label: string;
-}) {
+  onRetry,
+}: PreviewProps) {
   const [url, setUrl] = useState("");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -75,6 +74,7 @@ function Preview({
             type="button"
             className="ui-button"
             onClick={() => {
+              onRetry?.();
               setState("loading");
               setAttempt((value) => value + 1);
             }}

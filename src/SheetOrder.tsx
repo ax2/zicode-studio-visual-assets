@@ -1,7 +1,14 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { t } from "@zicode/studio-sdk";
 
 export type SheetItem = { id: number; name: string };
+
+export function sheetAssetLabel(items: SheetItem[], item: SheetItem) {
+  const name = item.name.normalize().toLowerCase();
+  return items.some(other => other.id !== item.id && other.name.normalize().toLowerCase() === name)
+    ? t("Library asset #{id}").replace("{id}", String(item.id))
+    : undefined;
+}
 
 type Props = {
   items: SheetItem[];
@@ -10,6 +17,7 @@ type Props = {
 };
 
 export function SheetOrder({ items, locked, change }: Props) {
+  const orderId = useId();
   const list = useRef<HTMLOListElement>(null);
   const focus = useRef<{ index: number; action: number } | null>(null);
 
@@ -35,7 +43,10 @@ export function SheetOrder({ items, locked, change }: Props) {
   return <>
     <p className="ui-muted">{t("Use Alt + ↑ or ↓ on a sheet item to move it.")}</p>
     <ol className="visual-sheet-order" ref={list} aria-label={t("Contact sheet order")}>
-      {items.map(({ id, name }, index) => {
+      {items.map((item, index) => {
+        const { id, name } = item;
+        const assetLabel = sheetAssetLabel(items, item);
+        const hintId = assetLabel ? orderId + "-" + id : undefined;
         const position = (index + 1) + " / " + items.length;
         const label = " · " + position + " · " + name;
         return <li key={id} onKeyDown={event => {
@@ -45,15 +56,21 @@ export function SheetOrder({ items, locked, change }: Props) {
           move(index, event.key === "ArrowUp" ? -1 : 1);
         }}>
           <span className="visual-sheet-position">{position}</span>
-          <bdi translate="no" title={name}>{name}</bdi>
+          <span>
+            <bdi translate="no" title={name}>{name}</bdi>
+            {assetLabel && <> · <span className="ui-badge" id={hintId}>{assetLabel}</span></>}
+          </span>
           <div className="ui-toolbar">
             <button type="button" className="ui-button ui-button--sm"
+              aria-describedby={hintId}
               aria-label={t("Move earlier in sheet") + label} aria-keyshortcuts="Alt+ArrowUp"
               disabled={locked || index === 0} onClick={() => move(index, -1)}>{t("Move earlier in sheet")}</button>
             <button type="button" className="ui-button ui-button--sm"
+              aria-describedby={hintId}
               aria-label={t("Move later in sheet") + label} aria-keyshortcuts="Alt+ArrowDown"
               disabled={locked || index === items.length - 1} onClick={() => move(index, 1)}>{t("Move later in sheet")}</button>
             <button type="button" className="ui-button ui-button--sm ui-button--ghost"
+              aria-describedby={hintId}
               aria-label={t("Remove from sheet") + label} title={t("Remove from sheet") + " · " + name}
               disabled={locked} onClick={() => {
                 focus.current = { index: Math.min(index, items.length - 2), action: 2 };

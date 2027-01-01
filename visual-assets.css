@@ -35,11 +35,11 @@
 .visual-assets-backup-path {
   overflow-wrap: anywhere;
 }
-.visual-novel-changes {
+.visual-assets-root .visual-novel-changes {
   margin-block: var(--space-2);
   overflow-wrap: anywhere;
 }
-.visual-novel-changes :is(del, ins) {
+.visual-assets-root .visual-novel-changes :is(del, ins) {
   display: block;
   white-space: pre-wrap;
   border-inline-start: 2px solid currentColor;
@@ -143,7 +143,7 @@
   margin-block-end: var(--space-5);
 }
 .visual-assets-masthead h2 {font-size: var(--font-size-2xl);}
-.visual-current-model {
+.visual-assets-root .visual-current-model {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -151,12 +151,22 @@
   gap: var(--space-2);
   overflow-wrap: anywhere;
 }
-.visual-settings {
+.visual-assets-root .visual-settings {
   max-inline-size: 52rem;
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
-.visual-settings .visual-assets-masthead {
+.visual-assets-root .visual-studio-image {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.visual-assets-root .visual-studio-image label {display: grid; gap: var(--space-1);}
+.visual-assets-root .visual-studio-image textarea {inline-size: 100%; box-sizing: border-box;}
+.visual-assets-root .visual-studio-image img {max-inline-size: 100%; block-size: auto;}
+.visual-assets-root .visual-settings .visual-assets-masthead {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
@@ -164,20 +174,20 @@
   background: var(--bg-solid);
   border-radius: var(--radius);
 }
-.visual-settings .visual-assets-masthead .ui-card {
+.visual-assets-root .visual-settings .visual-assets-masthead .ui-card {
   flex-basis: 100%;
   margin: 0;
 }
-.visual-settings :is(input, select, button) {scroll-margin-block-start: 5rem;}
-.visual-settings :is(.ui-card, fieldset, label, form, .ui-toolbar) {
+.visual-assets-root .visual-settings :is(input, select, button) {scroll-margin-block-start: 5rem;}
+.visual-assets-root .visual-settings :is(.ui-card, fieldset, label, form, .ui-toolbar) {
   min-inline-size: 0;
 }
-.visual-settings fieldset {
+.visual-assets-root .visual-settings fieldset {
   border: 0;
   padding: 0;
   margin: 0;
 }
-.visual-settings .ui-card {
+.visual-assets-root .visual-settings .ui-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
@@ -185,39 +195,39 @@
   margin-block-end: var(--space-4);
   padding: var(--space-4);
 }
-.visual-settings :is(form, label, .ui-card > .ui-card, .ui-toolbar) {
+.visual-assets-root .visual-settings :is(form, label, .ui-card > .ui-card, .ui-toolbar) {
   box-sizing: border-box;
   inline-size: 100%;
 }
-.visual-settings label {
+.visual-assets-root .visual-settings label {
   display: grid;
   gap: var(--space-1);
 }
-.visual-settings label:has(input[type="checkbox"]) {
+.visual-assets-root .visual-settings label:has(input[type="checkbox"]) {
   display: flex;
   align-items: center;
 }
-.visual-settings :is(form fieldset, .visual-image-defaults, .ui-card form) {
+.visual-assets-root .visual-settings :is(form fieldset, .visual-image-defaults, .ui-card form) {
   display: grid;
   gap: var(--space-3);
 }
-.visual-settings .visual-image-defaults {
+.visual-assets-root .visual-settings .visual-image-defaults {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
-.visual-settings .ui-button {
+.visual-assets-root .visual-settings .ui-button {
   white-space: normal;
   block-size: auto;
   justify-self: start;
 }
-.visual-settings .ui-toolbar {
+.visual-assets-root .visual-settings .ui-toolbar {
   border: 0;
   padding: 0;
   margin: 0;
 }
-.visual-settings .ui-card > p:not([role]), .visual-settings fieldset > p:not([role]) {
+.visual-assets-root .visual-settings .ui-card > p:not([role]), .visual-assets-root .visual-settings fieldset > p:not([role]) {
   color: var(--text-muted);
 }
-.visual-settings .ui-card > .ui-card {
+.visual-assets-root .visual-settings .ui-card > .ui-card {
   margin-block-end: 0;
 }
 .visual-assets-nav {
@@ -378,40 +388,40 @@
   margin-block-end: var(--space-3);
 }
 .visual-assets-toolstrip :is(form,section) {min-inline-size: 0;}
-.visual-recipe-library,
-.visual-recipe-form,
-.visual-recipe-bindings {
+.visual-assets-root .visual-recipe-library,
+.visual-assets-root .visual-recipe-form,
+.visual-assets-root .visual-recipe-bindings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
-.visual-recipe-bindings {
+.visual-assets-root .visual-recipe-bindings {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-8) * 6)), 1fr));
   align-items: start;
 }
-.visual-recipe-library > button,
-.visual-recipe-form > button {justify-self: start;}
-.visual-recipe-form label {
+.visual-assets-root .visual-recipe-library > button,
+.visual-assets-root .visual-recipe-form > button {justify-self: start;}
+.visual-assets-root .visual-recipe-form label {
   display: grid;
   min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
 }
-.visual-recipe-form :is(input, select, textarea),
-.visual-recipe-library > .ui-toolbar > select {
+.visual-assets-root .visual-recipe-form :is(input, select, textarea),
+.visual-assets-root .visual-recipe-library > .ui-toolbar > select {
   inline-size: 100%;
   min-inline-size: 0;
   box-sizing: border-box;
 }
-.visual-recipe-library > .ui-toolbar {min-inline-size: 0; flex-wrap: wrap;}
-.visual-recipe-library > .ui-toolbar > select {flex: 1 1 calc(var(--space-8) * 6);}
-.visual-recipe-form textarea {resize: vertical;}
-.visual-recipe-form .visual-assets-backup-path {
+.visual-assets-root .visual-recipe-library > .ui-toolbar {min-inline-size: 0; flex-wrap: wrap;}
+.visual-assets-root .visual-recipe-library > .ui-toolbar > select {flex: 1 1 calc(var(--space-8) * 6);}
+.visual-assets-root .visual-recipe-form textarea {resize: vertical;}
+.visual-assets-root .visual-recipe-form .visual-assets-backup-path {
   color: var(--text-muted);
   margin-block-start: var(--space-1);
 }
-.visual-recipe-library > ul {
+.visual-assets-root .visual-recipe-library > ul {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -419,11 +429,28 @@
   margin: 0;
   padding: 0;
 }
-.visual-recipe-saved dl {display: grid; gap: var(--space-1);}
-.visual-recipe-saved dt {font-weight: 600; margin-block-start: var(--space-2);}
-.visual-recipe-saved dd {white-space: pre-wrap;}
+.visual-assets-root .visual-recipe-saved dl {display: grid; gap: var(--space-1);}
+.visual-assets-root .visual-recipe-saved dt {font-weight: 600; margin-block-start: var(--space-2);}
+.visual-assets-root .visual-recipe-saved dd {white-space: pre-wrap;}
 .visual-assets-search-results img {max-inline-size: 100%; max-block-size: 16rem; object-fit: contain;}
-.visual-assets-search-results li {overflow-wrap: anywhere;}
+.visual-search-matches {
+  padding-inline-start: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.visual-search-matches li::marker {color: var(--text-muted);}
+.visual-search-matches li + li {margin-block-start: var(--space-1);}
+.visual-search-matches .ui-toolbar {flex-wrap: wrap;}
+.visual-search-matches .ui-button {
+  max-inline-size: 100%;
+  block-size: auto;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.visual-search-matches .ui-button bdi {min-inline-size: 0;}
+.visual-search-matches .ui-button[aria-expanded="true"] {border-color: var(--accent);}
+.visual-search-preview {margin-block: var(--space-2);}
+.visual-search-preview img {display: block;}
 .visual-assets-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   align-items: start;
@@ -641,14 +668,15 @@
 }
 .visual-contact-sheet .ui-toolbar {flex-wrap: wrap;}
 .visual-contact-sheet button {max-inline-size: 100%;}
-.visual-sheet-review {
+.visual-assets-root .visual-sheet-review {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
   gap: var(--space-3);
   align-items: start;
 }
-.visual-sheet-review > div {min-inline-size: 0;}
-.visual-sheet-order {
+.visual-assets-root .visual-sheet-review > div {min-inline-size: 0;}
+.visual-assets-root .visual-sheet-order {
+  container-type: inline-size;
   display: grid;
   margin: 0;
   padding: var(--space-1);
@@ -656,7 +684,7 @@
   max-block-size: 40vh;
   overflow: auto;
 }
-.visual-sheet-order li {
+.visual-assets-root .visual-sheet-order li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-2);
@@ -664,16 +692,16 @@
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--border);
 }
-.visual-sheet-position {
+.visual-assets-root .visual-sheet-position {
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
-.visual-sheet-order bdi {
+.visual-assets-root .visual-sheet-order bdi {
   overflow-wrap: anywhere;
 }
 @container (max-width: 38rem) {
-  .visual-sheet-order li {grid-template-columns: auto minmax(0, 1fr);}
-  .visual-sheet-order .ui-toolbar {grid-column: 1 / -1;}
+  .visual-assets-root .visual-sheet-order li {grid-template-columns: auto minmax(0, 1fr);}
+  .visual-assets-root .visual-sheet-order .ui-toolbar {grid-column: 1 / -1;}
 }
 .visual-contact-sheet img {
   max-inline-size: 100%;

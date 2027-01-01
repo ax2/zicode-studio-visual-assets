@@ -4,6 +4,8 @@
 
 ## 从哪里开始
 
+v0.1.6 的整合与正式源包核验见 [#91](https://github.com/ax2/zicode-studio-visual-assets/issues/91)。交付给桌面 v0.8.28 时，使用 GitHub 上已发布的稳定版本和对应的 `studio-visual-assets.json`，核对版本、提交与 SHA-256。SDK 为 1.1.1，源包契约仍为 1.0.0。重点在桌面复核应用切换、图库刷新、同名素材预览与联系表另存、设置往返和模型确认。独立入口和模拟嵌入只使用隔离样例，不能代替真实宿主验收。
+
 2026-12-27 核对的正式版本为 [v0.1.5](https://github.com/ax2/zicode-studio-visual-assets/releases/tag/v0.1.5)，发布提交 [d7c158f72f](https://github.com/ax2/zicode-studio-visual-assets/commit/d7c158f72fcb987bd0625cae4584675f4701303d)。新开发先获取远端 main，再确认对应 Issue 和 PR 的最新提交。复现已发布版本时使用标签。
 
 建议单独开一个视觉中心独立会话。只改本仓，先读 [AGENTS.md](../AGENTS.md) 和 [计划](PLAN.md)。从 [Project #4](https://github.com/users/ax2/projects/4) 按 Repository 筛选 ax2/zicode-studio-visual-assets，核对模块、负责会话、优先级与依赖。无需复制另一台机器的会话、开发缓存或整套桌面仓库。
