@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { t, type StudioModelList, type StudioModelRef, type StudioModels } from "@zicode/studio-sdk";
 
 export type SettingsPage = {
@@ -23,15 +23,16 @@ function StudioSelection({ models, disabled, onBusy }: {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  function display(value: StudioModelList) {
+  const display = useCallback((value: StudioModelList) => {
     setChoice(modelKey(value.selection));
     setList(value);
-  }
+  }, []);
   useEffect(() => {
     let current = true;
     setLoading(true);
     setError("");
     setSaved(false);
+    if (revision > 0) setChoice("");
     setList(undefined);
     void models.load().then(value => {
       if (current) display(value);
@@ -41,10 +42,11 @@ function StudioSelection({ models, disabled, onBusy }: {
       if (current) setLoading(false);
     });
     return () => { current = false; };
-  }, [models, revision]);
+  }, [models, revision, display]);
 
   const model = list?.models.find(item => modelKey(item) === choice);
-  const unavailable = choice !== "" && !model;
+  const local = list?.effective?.provider === "app-local" ? list.effective : null;
+  const unavailable = choice !== "" && !model && choice !== modelKey(local);
   const canApply = list && !disabled && !unavailable && choice !== modelKey(list.selection);
   async function apply() {
     if (!list || !canApply) return;
@@ -71,12 +73,13 @@ function StudioSelection({ models, disabled, onBusy }: {
       {list && (
         <>
           <p>{t("Effective model")} · <strong translate="no">{list.effective
-            ? list.effective.provider + " / " + list.effective.modelId : t("Unavailable")}</strong></p>
+            ? [list.effective.alias,list.effective.provider + " / " + list.effective.modelId].filter(Boolean).join(" · ") : t("Unavailable")}</strong></p>
           <label>
             {t("Model for Visual assets")}
             <select className="ui-select" value={choice} disabled={disabled}
               onChange={event => { setChoice(event.target.value); setSaved(false); }}>
               <option value="">{t("Follow Studio default")}</option>
+              {local && <option disabled value={modelKey(local)}>{local.name}</option>}
               {unavailable && <option disabled value={choice}>{t("Unavailable")} · {list.selection?.modelId}</option>}
               {list.models.map(model => (
                 <option key={modelKey(model)} value={modelKey(model)} translate="no">
@@ -95,6 +98,7 @@ function StudioSelection({ models, disabled, onBusy }: {
         <button type="button" className="ui-button" disabled={disabled || loading}
           onClick={() => setRevision(value => value + 1)}>{t("Refresh models")}</button>
         <button type="button" className="ui-button" disabled={disabled}
+          title={t("Aliases and local models")}
           onClick={() => {
             try { models.openSettings(); }
             catch { setError(t("Open Settings → Models in Studio to manage providers.")); }
@@ -132,9 +136,9 @@ export function VisualSettings({ page, isolated, busy, dirty, children }: {
       </header>
       <section className="ui-card visual-settings-shared">
         <h3>{t("Studio shared model")}</h3>
-        {!isolated && <p>{t("This choice applies to Visual assets. Image generation uses a separate service.")}</p>}
+        {!isolated && <p>{t("Text and image choices are separate. Advanced image jobs keep their own service.")}</p>}
         {isolated ? <>
-          <p>{t("Standalone preview is read-only. Change shared models in Studio.")}</p>
+          <p>{t("Choose a Studio alias or configure this app independently.")}</p>
           {page.showSharedSettings && <button className="ui-button" type="button" onClick={page.showSharedSettings}>
             {t("View Studio settings")}</button>}
         </> : page.models ? (
@@ -143,7 +147,7 @@ export function VisualSettings({ page, isolated, busy, dirty, children }: {
       </section>
       {isolated ? <section className="ui-card visual-settings-shared">
         <h3>{t("Image model settings")}</h3>
-        <p>{t("Image generation is offline in this preview. Configure an image service in Studio.")}</p>
+        <p>{t("Select an image alias for text to image. Advanced jobs require the desktop.")}</p>
       </section> : <fieldset disabled={saving} onChange={() => setDiscard(false)}>{children}</fieldset>}
     </section>
   );

@@ -1,4 +1,4 @@
-import { loadStudioSettings, showStudioSettings } from "../sdk/standalone-settings";
+import { loadStudioSettings, showStudioSettings, standaloneModels } from "../sdk/standalone-settings";
 import { setLocale } from "@zicode/studio-sdk";
 import { setupVisualAssetsApp } from "../src";
 import type { Invoke } from "../src/AssetLibrary";
@@ -30,7 +30,7 @@ language.textContent = zh ? "English" : "简体中文";
 document.querySelector("#mode")!.textContent = [
   persistent ? "Rust · SQLite" : zh ? "内存模式" : "Memory",
   demo ? (zh ? "模拟目录 · 仅更新示例引用" : "Synthetic folders · Sample references only")
-    : zh ? "离线调试 · 只存缩略图，不调用模型" : "Offline · Thumbnails only, no model requests",
+    : zh ? "图库仅存缩略图 · 模型文生图须确认，可能收费" : "Thumbnails only · Image model requests require confirmation and may incur fees",
 ].join(" / ");
 
 const workspaceId = "dev-visual-assets";
@@ -84,7 +84,8 @@ const container = document.querySelector<HTMLElement>("#app")!;
 async function start() {
   if (demo) await demo.seed();
   else for (const sample of examples()) await library({kind:"addPreview",...sample});
-  const app = setupVisualAssetsApp({invoke,isolated:true,showSharedSettings:showStudioSettings,getTarget:()=>({workspaceId})});
+  const app = setupVisualAssetsApp({invoke,isolated:true,showSharedSettings:showStudioSettings,
+    models:{...standaloneModels(), imageV1:standaloneModels("image")},getTarget:()=>({workspaceId})});
   app.renderContent(container);
   import.meta.hot?.dispose(()=>app.destroy());
 }
