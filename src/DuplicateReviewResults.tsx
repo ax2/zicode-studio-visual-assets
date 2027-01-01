@@ -50,10 +50,12 @@ function Copies({ items, title, hits }: { items: Copy[]; title: string; hits?: S
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(50);
   const list = useRef<HTMLUListElement>(null);
+  const previousItems = useRef(items);
 
   // Reordered matches start at the top. Expanding more copies keeps the current position.
   useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
+    if (list.current && previousItems.current !== items) list.current.scrollTop = 0;
+    previousItems.current = items;
   }, [items]);
 
   return (

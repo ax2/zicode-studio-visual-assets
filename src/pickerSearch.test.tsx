@@ -64,14 +64,32 @@ it("retries the failed page exactly, refuses a different library, and returns fo
   click("Next page");
   await screen.findByRole("alert");
   expect(screen.queryByText("远景.png")).toBeNull();
+  screen.getByRole("button", { name: "Try again" }).focus();
   click("Try again");
   await screen.findByText("远景.png");
+  expect(document.activeElement).toBe(search());
   expect(request.mock.calls[2]).toEqual(request.mock.calls[1]);
   fireEvent.keyDown(search(), { key: "Escape" });
   expect(document.activeElement).toBe(screen.getByText("Choose from library · Person image"));
   expect(screen.queryByRole("searchbox")).toBeNull();
   expect(select).not.toHaveBeenCalled();
   expect(pending).toHaveBeenLastCalledWith(false);
+});
+
+it("focuses the search on each new page and lets Escape close it from a result", async () => {
+  const request = vi.fn<LibraryRequest>().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  const { select } = browse(request);
+  const next = await screen.findByRole("button", { name: "Next page" });
+  expect(document.activeElement).toBe(search());
+  next.focus();
+  fireEvent.click(next);
+  const result = await screen.findByRole("button", { name: "远景.png" });
+  expect(document.activeElement).toBe(search());
+  result.focus();
+  fireEvent.keyDown(result, { key: "Escape" });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByText("Choose from library · Person image"));
+  expect(select).not.toHaveBeenCalled();
 });
 
 it("recovers a busy list read without starting an import or generation", async () => {

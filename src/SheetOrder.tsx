@@ -19,13 +19,15 @@ type Props = {
 export function SheetOrder({ items, locked, change }: Props) {
   const orderId = useId();
   const list = useRef<HTMLOListElement>(null);
-  const focus = useRef<{ index: number; action: number } | null>(null);
+  const focus = useRef<{ id: number; action: number } | null>(null);
 
   // A moved button can become disabled at an edge. Keep keyboard focus on the same image.
   useLayoutEffect(() => {
     if (!focus.current) return;
-    const { index, action } = focus.current;
+    const { id, action } = focus.current;
     focus.current = null;
+    const index = items.findIndex(item => item.id === id);
+    if (index < 0) return;
     const row = list.current?.children[index];
     const button = row?.querySelectorAll("button")[action];
     (button?.disabled ? row?.querySelector<HTMLButtonElement>("button:enabled") : button)?.focus();
@@ -36,7 +38,7 @@ export function SheetOrder({ items, locked, change }: Props) {
     if (locked || !items[to]) return;
     const next = items.slice();
     [next[index], next[to]] = [items[to], items[index]];
-    focus.current = { index: to, action: step === -1 ? 0 : 1 };
+    focus.current = { id: items[index].id, action: step === -1 ? 0 : 1 };
     change(next);
   }
 
@@ -73,7 +75,8 @@ export function SheetOrder({ items, locked, change }: Props) {
               aria-describedby={hintId}
               aria-label={t("Remove from sheet") + label} title={t("Remove from sheet") + " · " + name}
               disabled={locked} onClick={() => {
-                focus.current = { index: Math.min(index, items.length - 2), action: 2 };
+                const neighbor = items[index + 1] ?? items[index - 1];
+                focus.current = neighbor ? { id: neighbor.id, action: 2 } : null;
                 change(items.filter(item => item.id !== id));
               }}>{t("Remove")}</button>
           </div>

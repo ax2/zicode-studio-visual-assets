@@ -33,13 +33,13 @@ export function ReferenceRelinkReview({ plan, disabled, onApply, onCancel }: Pro
 
   return <>
     {plan.unavailable > 0 && <p role="status">{t("Unreadable files skipped") + " · " + plan.unavailable}</p>}
-    <div className="ui-toolbar" role="group" aria-label={t("Filter references")}>
+    <fieldset className="ui-toolbar" aria-label={t("Filter references")}>
       {views.map(view => <button key={view.id} type="button" className="ui-button ui-button--sm"
         ref={view.id === "selected" ? selectedFilter : undefined}
         aria-pressed={filter === view.id} onClick={() => setFilter(view.id)}>
         {view.name + " · " + view.rows.length}
       </button>)}
-    </div>
+    </fieldset>
     <div key={filter} className="visual-assets-relink-rows">
       {!visible.length && <p role="status">{t("No references match this filter.")}</p>}
       {visible.map(row => <div key={row.asset} className="visual-assets-relink-row">
